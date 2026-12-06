@@ -1,9 +1,9 @@
 package perekyomi
 
 import (
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/dailylearning"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Register the Perek Yomi schedule with the dailylearning registry under
@@ -15,5 +15,5 @@ func init() {
 			return nil
 		}
 		return NewPerekYomiEvent(hd, reading)
-	}, hdate.FromRD(PerekYomiStart))
+	}, hdate.MustFromRD(PerekYomiStart))
 }

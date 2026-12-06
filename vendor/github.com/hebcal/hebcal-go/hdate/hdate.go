@@ -3,6 +3,12 @@
 // It also includes functions for calculating personal anniversaries
 // (Yahrzeit, Birthday) according to the Hebrew calendar.
 //
+// Day numbers are R.D. (Rata Die) numbers of type [greg.RD]. The supported
+// range is Hebrew years [MinYear] (1) to [MaxYear] (32767, the largest year
+// an int16 holds, which ends on Gregorian 1/25/29008). The functions that
+// build an HDate or an R.D. from a caller's year return an error matching
+// [ErrOutOfRange] for a year outside it, and the Must variants panic.
+//
 // See also https://en.wikipedia.org/wiki/Rata_Die
 package hdate
 
@@ -27,6 +33,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -34,7 +41,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hebcal/greg"
+	"github.com/hebcal/hebcal-go/greg"
 )
 
 // An HMonth specifies a Hebrew month of the year (Nisan = 1, Tishrei = 7, ...).
@@ -121,15 +128,62 @@ func (m HMonth) String() string {
 // Although Hebrew dates begin at sunset, HDate does not attempt
 // to represent any concept of the time of day. For halachic times,
 // see the Zmanim interface.
+//
+// An HDate is 8 bytes. The zero HDate is not a valid date (its year is 0);
+// build one with New, FromRD or FromGregorian.
 type HDate struct {
-	year  int    // Hebrew year
-	month HMonth // Hebrew month (1-13)
-	day   int    // Hebrew day of month (1-30)
-	abs   int64  // R.D. absolute date
+	abs   greg.RD // R.D. absolute date
+	year  int16   // Hebrew year, [MinYear, MaxYear]
+	month uint8   // Hebrew month (1-13)
+	day   uint8   // Hebrew day of month (1-30)
 }
 
-// Epoch is the Hebrew Calendar epoch using R.D. Rata Die numbers
-const Epoch int64 = -1373428
+// Epoch is the Hebrew Calendar epoch using R.D. Rata Die numbers: the day
+// before 1 Tishrei of Hebrew year 1.
+const Epoch greg.RD = -1373428
+
+// The supported range of Hebrew years. MaxYear is the largest year an
+// HDate's int16 year holds. It contains Gregorian 12/31/29007 (greg.MaxYear)
+// and ends on Gregorian 1/25/29008, maxRD.
+const (
+	MinYear = 1
+	MaxYear = math.MaxInt16
+)
+
+// Errors returned for a date this package cannot represent. They are the
+// same values as greg.ErrOutOfRange and greg.ErrInvalidDate, so a caller
+// can test with either package's names. Compare with errors.Is.
+var (
+	// ErrOutOfRange: a Hebrew year outside [MinYear, MaxYear], an R.D.
+	// outside the days of those years, or a Gregorian year outside
+	// [greg.MinYear, greg.MaxYear].
+	ErrOutOfRange = greg.ErrOutOfRange
+	// ErrInvalidDate: a Hebrew month or day that does not exist, or a
+	// Gregorian date that never occurred.
+	ErrInvalidDate = greg.ErrInvalidDate
+)
+
+// dateError is an error about one date that also matches the kind of
+// mistake it is, ErrOutOfRange or ErrInvalidDate, with errors.Is.
+type dateError struct {
+	msg  string
+	kind error
+}
+
+func (e *dateError) Error() string { return e.msg }
+func (e *dateError) Unwrap() error { return e.kind }
+
+func yearError(year int) error {
+	return &dateError{fmt.Sprintf("invalid Hebrew year %d (supported: %d to %d)", year, MinYear, MaxYear), ErrOutOfRange}
+}
+
+func rdError(rataDie greg.RD) error {
+	return &dateError{fmt.Sprintf("invalid R.D. date %d (supported: %d to %d)", rataDie, Epoch+1, maxRD), ErrOutOfRange}
+}
+
+// maxRD is the last day of Hebrew year MaxYear, Gregorian 1/25/29008.
+// TestMaxRD checks it.
+const maxRD greg.RD = 10594613
 
 // Avg year length in the cycle (19 solar years with 235 lunar months)
 const avgHebrewYearDays float64 = 365.24682220597794
@@ -152,7 +206,12 @@ func MonthsInYear(year int) int {
 //
 // The year can be 353, 354, 355, 383, 384 or 385 days long.
 func DaysInYear(year int) int {
-	return int(elapsedDays(year+1) - elapsedDays(year))
+	if year < MinYear || year > MaxYear {
+		// Outside the range of newYear's RD; the int64 arithmetic of
+		// elapsedDays0 still has the answer.
+		return int(elapsedDays0(year+1) - elapsedDays0(year))
+	}
+	return int(newYear(year+1) - newYear(year))
 }
 
 // LongCheshvan returns true if Cheshvan is long (30 days) in Hebrew year.
@@ -170,41 +229,51 @@ func DaysInMonth(month HMonth, year int) int {
 	return daysInMonth(yearType(DaysInYear(year)), month)
 }
 
-// yearInfo returns the elapsed days of a Hebrew year together with its year
-// type, sharing the lookup of the year's start and end between them. The
-// conversion routines need both, and computing them separately would consult
-// elapsedDays three times instead of twice.
-func yearInfo(year int) (elapsed int64, t int) {
-	elapsed = elapsedDays(year)
-	return elapsed, yearType(int(elapsedDays(year+1) - elapsed))
+// yearInfo returns the R.D. of 1 Tishrei of a Hebrew year together with
+// its year type, sharing the lookup of the year's start and end between
+// them. The conversion routines need both, and computing them separately
+// would consult newYear three times instead of twice.
+//
+// year must be in [MinYear, MaxYear].
+func yearInfo(year int) (rh greg.RD, t int) {
+	rh = newYear(year)
+	return rh, yearType(int(newYear(year+1) - rh))
 }
 
-// edCache memoizes elapsedDays for the practical Hebrew year range.
+// edCache memoizes newYear for the practical Hebrew year range.
 // Each slot is written at most once with a deterministic value; atomic
 // access keeps it race-free at the same cost as a plain load on x86/arm.
-// Years outside [edCacheMin, edCacheMax] fall through to recompute.
+// A zero slot has not been computed yet: R.D. 0 falls in Hebrew year 3761,
+// outside the cache. Years outside [edCacheMin, edCacheMax] fall through to
+// recompute.
 const (
 	edCacheMin = 5000
 	edCacheMax = 6999
 )
 
-var edCache [edCacheMax - edCacheMin + 1]int32
+var edCache [edCacheMax - edCacheMin + 1]greg.RD
 
-// elapsedDays returns the number of days from the sunday prior to the start
-// of the Hebrew calendar to the mean conjunction of Tishrei in Hebrew year.
-func elapsedDays(year int) int64 {
+// newYear returns the R.D. of 1 Tishrei of the Hebrew year, which must be
+// in [MinYear, MaxYear+1].
+func newYear(year int) greg.RD {
 	if year >= edCacheMin && year <= edCacheMax {
-		idx := year - edCacheMin
-		if n := atomic.LoadInt32(&edCache[idx]); n != 0 {
-			return int64(n)
+		// greg.RD's underlying type is int32, so the pointer converts.
+		slot := (*int32)(&edCache[year-edCacheMin])
+		if n := atomic.LoadInt32(slot); n != 0 {
+			return greg.RD(n)
 		}
-		v := elapsedDays0(year)
-		atomic.StoreInt32(&edCache[idx], int32(v))
+		v := Epoch + greg.RD(elapsedDays0(year))
+		atomic.StoreInt32(slot, int32(v))
 		return v
 	}
-	return elapsedDays0(year)
+	return Epoch + greg.RD(elapsedDays0(year))
 }
 
+// elapsedDays0 returns the number of days from the sunday prior to the start
+// of the Hebrew calendar to the mean conjunction of Tishrei in Hebrew year.
+//
+// It works in int64 for DaysInYear, which accepts any year. For the years
+// newYear accepts, the largest intermediate (29*mElapsed) is about 4.9M.
 func elapsedDays0(year int) int64 {
 	prevYear := int64(year) - 1
 	mElapsed := 235*(prevYear/19) + // Months in complete 19 year lunar (Metonic) cycles so far
@@ -241,30 +310,48 @@ func elapsedDays0(year int) int64 {
 //
 // Note also that R.D. = Julian Date − 1,721,424.5
 //
+// The month and day are not checked: day 0 is the day before the 1st, and
+// day 31 the day after the 30th. ToRD returns an error matching
+// ErrOutOfRange if the year is outside [MinYear, MaxYear] or the result is
+// outside the days of those years.
+//
 // https://en.wikipedia.org/wiki/Rata_Die
-func ToRD(year int, month HMonth, day int) int64 {
-	elapsed, t := yearInfo(year)
-	return Epoch + elapsed + monthOffset(t, month) + int64(day) - 1
+func ToRD(year int, month HMonth, day int) (greg.RD, error) {
+	if year < MinYear || year > MaxYear {
+		return 0, yearError(year)
+	}
+	if month < Nisan-30 || month > Adar2+30 || day < -400 || day > 400 {
+		// Far enough out that no such date is in range, and monthOffset
+		// would loop for a long time over an absurd month.
+		return 0, &dateError{fmt.Sprintf("Hebrew month %d, day %d is outside any supported date", month, day), ErrOutOfRange}
+	}
+	rh, t := yearInfo(year)
+	rd := rh + monthOffset(t, month) + greg.RD(day) - 1
+	if rd <= Epoch || rd > maxRD {
+		return 0, rdError(rd)
+	}
+	return rd, nil
+}
+
+// MustToRD is like ToRD but panics if the date is out of range. It is for
+// years known to be good, such as one taken from an HDate.
+func MustToRD(year int, month HMonth, day int) greg.RD {
+	rd, err := ToRD(year, month, day)
+	if err != nil {
+		panic(err)
+	}
+	return rd
 }
 
 // New creates a new HDate from year, Hebrew month, and day of month.
 //
-// Panics if Hebrew year is less than 1, if Hebrew month
-// is not in the range [Tishrei..Adar2], or if Hebrew day
-// is not in the range [1..30]
-func New(year int, month HMonth, day int) HDate {
-	hd, err := newHDate(year, month, day)
-	if err != nil {
-		panic(err.Error())
-	}
-	return hd
-}
-
-// newHDate is New without the panic, for callers such as UnmarshalJSON that
-// are handed untrusted input and must report bad values as an error.
-func newHDate(year int, month HMonth, day int) (HDate, error) {
-	if year < 1 {
-		return HDate{}, fmt.Errorf("invalid Hebrew year %d", year)
+// Adar II in a common year means Adar, and month 14 means Nisan. New returns
+// an error matching ErrOutOfRange if the year is outside [MinYear, MaxYear],
+// and one matching ErrInvalidDate if the month is not in [Nisan, Adar2] or
+// the day is not in the month.
+func New(year int, month HMonth, day int) (HDate, error) {
+	if year < MinYear || year > MaxYear {
+		return HDate{}, yearError(year)
 	}
 	if month == Adar2 && !IsLeapYear(year) {
 		month = Adar1
@@ -273,31 +360,56 @@ func newHDate(year int, month HMonth, day int) (HDate, error) {
 		month = Nisan
 	}
 	if month < Nisan || month > Adar2 {
-		return HDate{}, errors.New("invalid Hebrew Month " + month.String())
+		return HDate{}, &dateError{"invalid Hebrew Month " + month.String(), ErrInvalidDate}
 	}
-	elapsed, t := yearInfo(year)
+	rh, t := yearInfo(year)
 	if day < 1 || day > daysInMonth(t, month) {
-		return HDate{}, fmt.Errorf("invalid Hebrew day %d", day)
+		return HDate{}, &dateError{fmt.Sprintf("invalid Hebrew day %d", day), ErrInvalidDate}
 	}
-	abs := Epoch + elapsed + monthOffset(t, month) + int64(day) - 1
-	return HDate{year: year, month: month, day: day, abs: abs}, nil
+	abs := rh + monthOffset(t, month) + greg.RD(day) - 1
+	return HDate{abs: abs, year: int16(year), month: uint8(month), day: uint8(day)}, nil
 }
 
-func newYear(year int) int64 {
-	return Epoch + elapsedDays(year)
+// MustNew is like New but panics if the date is invalid or out of range.
+// It is for dates known to be good, such as constants.
+func MustNew(year int, month HMonth, day int) HDate {
+	hd, err := New(year, month, day)
+	if err != nil {
+		panic(err)
+	}
+	return hd
 }
 
 // FromRD converts absolute Rata Die days to Hebrew date.
 //
-// Panics if rataDie is before the Hebrew epoch.
-func FromRD(rataDie int64) HDate {
-	if rataDie <= Epoch {
-		panic(fmt.Sprintf("invalid R.D. date %d", rataDie))
+// It returns an error matching ErrOutOfRange if rataDie is on or before
+// Epoch or after the last day of Hebrew year MaxYear (Gregorian 1/25/29008).
+func FromRD(rataDie greg.RD) (HDate, error) {
+	if rataDie <= Epoch || rataDie > maxRD {
+		return HDate{}, rdError(rataDie)
 	}
+	return fromRD(rataDie), nil
+}
+
+// MustFromRD is like FromRD but panics if rataDie is out of range. It is
+// for R.D. numbers known to be good, such as one computed from an HDate.
+func MustFromRD(rataDie greg.RD) HDate {
+	hd, err := FromRD(rataDie)
+	if err != nil {
+		panic(err)
+	}
+	return hd
+}
+
+// fromRD is FromRD for an rataDie already checked to be in range.
+func fromRD(rataDie greg.RD) HDate {
 	// Estimate the year from the mean year length, then correct. The estimate
 	// is off by at most a year or so, and rataDie > Epoch guarantees that year
 	// 1 always starts on or before rataDie, so the search cannot run away.
 	year := int(float64(rataDie-Epoch) / avgHebrewYearDays)
+	if year > MaxYear {
+		year = MaxYear
+	}
 	if year < 1 {
 		year = 1
 	}
@@ -307,53 +419,74 @@ func FromRD(rataDie int64) HDate {
 	for newYear(year+1) <= rataDie {
 		year++
 	}
-	elapsed, t := yearInfo(year)
-	dayOfYear := int(rataDie - (Epoch + elapsed)) // 0-based
-	month := HMonth(monthByDayOfYear[t][dayOfYear])
+	rh, t := yearInfo(year)
+	dayOfYear := int(rataDie - rh) // 0-based
+	month := monthByDayOfYear[t][dayOfYear]
 	day := dayOfYear - int(monthOffsetTab[t][month]) + 1
-	return HDate{year: year, month: month, day: day, abs: rataDie}
+	return HDate{abs: rataDie, year: int16(year), month: uint8(month), day: uint8(day)}
 }
 
-// FromGregorian creates an HDate from Gregorian year, month and day.
-func FromGregorian(year int, month time.Month, day int) HDate {
-	rataDie := greg.ToRD(year, month, day)
+// FromGregorian creates an HDate from Gregorian year, month and day, on
+// the Julian calendar before 9/14/1752 as greg.ToRD does.
+//
+// It returns greg.ToRD's error for a year outside [greg.MinYear,
+// greg.MaxYear] or a date that never occurred, and one matching
+// ErrOutOfRange for a date before 1 Tishrei of Hebrew year 1.
+func FromGregorian(year int, month time.Month, day int) (HDate, error) {
+	rataDie, err := greg.ToRD(year, month, day)
+	if err != nil {
+		return HDate{}, err
+	}
 	return FromRD(rataDie)
+}
+
+// MustFromGregorian is like FromGregorian but panics if the date is out of
+// range or invalid. It is for dates known to be good, such as constants.
+func MustFromGregorian(year int, month time.Month, day int) HDate {
+	hd, err := FromGregorian(year, month, day)
+	if err != nil {
+		panic(err)
+	}
+	return hd
 }
 
 // FromProlepticGregorian creates an HDate from Gregorian year, month and day,
-// using the Proleptic Gregorian calendar.
-func FromProlepticGregorian(year int, month time.Month, day int) HDate {
-	rataDie := greg.ProlepticToRD(year, month, day)
+// using the Proleptic Gregorian calendar. Its errors are those of
+// greg.ProlepticToRD and FromRD.
+func FromProlepticGregorian(year int, month time.Month, day int) (HDate, error) {
+	rataDie, err := greg.ProlepticToRD(year, month, day)
+	if err != nil {
+		return HDate{}, err
+	}
 	return FromRD(rataDie)
 }
 
-// FromTime creates an HDate from a Time object. Hours, minutes and seconds are ignored.
-func FromTime(t time.Time) HDate {
-	year, month, day := t.Date()
-	rataDie := greg.ToRD(year, month, day)
-	return FromRD(rataDie)
+// FromTime creates an HDate from a Time object, as FromGregorian does.
+// Hours, minutes and seconds are ignored.
+func FromTime(t time.Time) (HDate, error) {
+	return FromGregorian(t.Date())
 }
 
 // Abs converts Hebrew date to R.D. (Rata Die) fixed days.
 //
 // R.D. 1 is the imaginary date Monday, January 1, 1 on the Gregorian Calendar.
-func (hd HDate) Abs() int64 {
+func (hd HDate) Abs() greg.RD {
 	return hd.abs
 }
 
 // Day returns the day of month (1-30) of hd.
 func (hd HDate) Day() int {
-	return hd.day
+	return int(hd.day)
 }
 
 // Month returns the Hebrew month of hd.
 func (hd HDate) Month() HMonth {
-	return hd.month
+	return HMonth(hd.month)
 }
 
 // Year returns the Hebrew year of hd.
 func (hd HDate) Year() int {
-	return hd.year
+	return int(hd.year)
 }
 
 // DaysInMonth returns the number of days in this date's month (29 or 30).
@@ -381,18 +514,21 @@ func (hd HDate) Gregorian() time.Time {
 
 // Weekday returns the day of the week specified by hd.
 func (hd HDate) Weekday() time.Weekday {
-	abs := hd.Abs()
-	return time.Weekday(((abs % 7) + 7) % 7)
+	return hd.abs.Weekday()
 }
 
 // Prev returns the previous Hebrew date.
+//
+// It panics if hd is 1 Tishrei of Hebrew year 1, the first day there is.
 func (hd HDate) Prev() HDate {
-	return FromRD(hd.Abs() - 1)
+	return MustFromRD(hd.abs - 1)
 }
 
 // Next returns the next Hebrew date.
+//
+// It panics if hd is the last day of Hebrew year MaxYear.
 func (hd HDate) Next() HDate {
-	return FromRD(hd.Abs() + 1)
+	return MustFromRD(hd.abs + 1)
 }
 
 // IsLeapYear returns true if this HDate occurs during a Hebrew leap year.
@@ -566,28 +702,11 @@ func toLowerASCII(r rune) rune {
 	return r
 }
 
-// DayOnOrBefore returns the R.D. of the given day of the week on or
-// before rataDie.
-//
-// Applying DayOnOrBefore to d+6 gives us the dayOfWeek on or after an
-// absolute day rataDie.
-//
-// Similarly, applying it to d+3 gives the dayOfWeek nearest to
-// rataDie, applying it to d-1 gives the dayOfWeek previous to
-// rataDie, and applying it to d+7 gives the dayOfWeek following rataDie.
-func DayOnOrBefore(dayOfWeek time.Weekday, rataDie int64) int64 {
-	// Go's % truncates toward zero, so it must be floored by hand: R.D.
-	// numbers are negative before the common era, and a truncated remainder
-	// there would return a day *after* rataDie.
-	rem := (rataDie - int64(dayOfWeek)) % 7
-	if rem < 0 {
-		rem += 7
-	}
-	return rataDie - rem
-}
-
-func onOrBefore(dayOfWeek time.Weekday, rataDie int64) HDate {
-	return FromRD(DayOnOrBefore(dayOfWeek, rataDie))
+// onOrBefore returns the HDate of the given day of the week on or before
+// rataDie. The methods below that call it panic if the day they want is
+// before the first or after the last supported day.
+func onOrBefore(dayOfWeek time.Weekday, rataDie greg.RD) HDate {
+	return MustFromRD(rataDie.OnOrBefore(dayOfWeek))
 }
 
 // Before returns an HDate representing the dayOfWeek before
@@ -629,9 +748,9 @@ type hdJSON struct {
 // MarshalJSON implements the json.Marshaler interface.
 func (hd HDate) MarshalJSON() ([]byte, error) {
 	tmp := hdJSON{
-		Year:  hd.year,
+		Year:  hd.Year(),
 		Month: hd.MonthName("en"),
-		Day:   hd.day,
+		Day:   hd.Day(),
 	}
 	return json.Marshal(tmp)
 }
@@ -646,7 +765,7 @@ func (hd *HDate) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return err
 	}
-	parsed, err := newHDate(tmp.Year, month, tmp.Day)
+	parsed, err := New(tmp.Year, month, tmp.Day)
 	if err != nil {
 		return err
 	}

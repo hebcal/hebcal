@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // slugOverrides maps a generated slug onto the spelling hebcal.com actually

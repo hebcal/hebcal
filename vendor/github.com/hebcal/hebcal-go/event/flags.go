@@ -34,8 +34,6 @@ const (
 	SpecialShabbat
 	// Weekly sedrot on Saturdays
 	ParshaHashavua
-	// Daily page of Talmud (Bavli)
-	DafYomi
 	// Days of the Omer
 	OmerCount
 	// Yom HaShoah, Yom HaAtzma'ut, ...
@@ -57,18 +55,12 @@ const (
 	Erev
 	// Chol haMoed, intermediate days of Pesach or Sukkot
 	CholHamoed
-	// Mishna Yomi
-	MishnaYomi
 	// Yom Kippur Katan, minor day of atonement on the day preceding each Rosh Chodesh
 	YomKippurKatan
 	// Zemanim, halachic times of day
 	Zmanim
-	// Daily page of Jerusalem Talmud (Yerushalmi)
-	YerushalmiYomi
-	// Daily page of Nach (Nevi'im + Ketuvim)
-	NachYomi
-	// Daily learning schedule supplied by a plugin (e.g. 929, Daily Rambam)
-	// via the dailylearning registry, with no dedicated flag of its own.
+	// Daily learning: an event from a schedule in the dailylearning registry
+	// (Daf Yomi, Mishna Yomi, 929, Daily Rambam, ...)
 	DailyLearning
 	// BeHaB fast days on Monday, Thursday and Monday after Pesach and Sukkot
 	BeHaB
@@ -116,7 +108,6 @@ var flagNames = [...]string{
 	"MinorFast",
 	"SpecialShabbat",
 	"ParshaHashavua",
-	"DafYomi",
 	"OmerCount",
 	"ModernHoliday",
 	"MajorFast",
@@ -127,11 +118,8 @@ var flagNames = [...]string{
 	"MinorHoliday",
 	"Erev",
 	"CholHamoed",
-	"MishnaYomi",
 	"YomKippurKatan",
 	"Zmanim",
-	"YerushalmiYomi",
-	"NachYomi",
 	"DailyLearning",
 	"BeHaB",
 	"KiddushLevana",

@@ -8,8 +8,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/learning/dafyomi"
 )
 
@@ -27,6 +27,18 @@ const (
 	Vilna Edition = 1 + iota
 	Schottenstein
 )
+
+// String returns the edition's lowercase name, "vilna" or "schottenstein",
+// as @hebcal/learning spells it in an event's categories.
+func (e Edition) String() string {
+	switch e {
+	case Vilna:
+		return "vilna"
+	case Schottenstein:
+		return "schottenstein"
+	}
+	return ""
+}
 
 // Vilna Edition
 var vilnaShas = []dafyomi.Daf{
@@ -116,11 +128,11 @@ var schottensteinShas = []dafyomi.Daf{
 
 // VilnaStartRD is the R.D. date of the first cycle of
 // Yerushalmi Yomi, using the Vilna Edition page numbering.
-var VilnaStartRD = greg.ToRD(1980, time.February, 2)
+var VilnaStartRD = greg.MustToRD(1980, time.February, 2)
 
 // SchottensteinStartRD is the R.D. date of the first cycle of
 // Yerushalmi Yomi using the Schottenstein Edition page numbering.
-var SchottensteinStartRD = greg.ToRD(2022, time.November, 14)
+var SchottensteinStartRD = greg.MustToRD(2022, time.November, 14)
 
 // ErrBeforeCycle means a date is before the edition's cycle began.
 var ErrBeforeCycle = errors.New("yerushalmi: date is before the cycle began")
@@ -172,7 +184,7 @@ func shasFor(edition Edition) []dafyomi.Daf {
 
 // startAbsFor returns the R.D. day on which the given edition's first cycle
 // began.
-func startAbsFor(edition Edition) int64 {
+func startAbsFor(edition Edition) greg.RD {
 	if edition == Schottenstein {
 		return SchottensteinStartRD
 	}
@@ -189,12 +201,12 @@ func countDapim(edition Edition) int {
 	return numDapim
 }
 
-func yomKippurAbs(year int) int64 {
-	return hdate.ToRD(year, hdate.Tishrei, 10)
+func yomKippurAbs(year int) greg.RD {
+	return hdate.MustToRD(year, hdate.Tishrei, 10)
 }
 
-func tishaBavObservedAbs(year int) int64 {
-	av9dt := hdate.New(year, hdate.Av, 9)
+func tishaBavObservedAbs(year int) greg.RD {
+	av9dt := hdate.MustNew(year, hdate.Av, 9)
 	if av9dt.Weekday() == time.Saturday {
 		av9dt = av9dt.Next()
 	}
@@ -210,8 +222,8 @@ func tishaBavObservedAbs(year int) int64 {
 // the 9th is Shabbat) near the end. So every skipped day of every preceding
 // year is before abs, and only the current year needs to be examined. The
 // arbitrary origin cancels whenever two of these counts are subtracted.
-func skippedDaysBefore(abs int64) int {
-	year := hdate.FromRD(abs).Year()
+func skippedDaysBefore(abs greg.RD) int {
+	year := hdate.MustFromRD(abs).Year()
 	n := 2 * year
 	if yomKippurAbs(year) < abs {
 		n++
@@ -224,7 +236,7 @@ func skippedDaysBefore(abs int64) int {
 
 // readingsBefore returns the number of reading days in the half-open range
 // [startAbs, cday), i.e. how many dapim have been studied before cday.
-func readingsBefore(edition Edition, cday int64) int {
+func readingsBefore(edition Edition, cday greg.RD) int {
 	startAbs := startAbsFor(edition)
 	elapsed := int(cday - startAbs)
 	if edition == Schottenstein {
@@ -234,27 +246,27 @@ func readingsBefore(edition Edition, cday int64) int {
 }
 
 // cycleStart returns the R.D. day on which the cycle containing cday began.
-func cycleStart(edition Edition, cday int64) int64 {
+func cycleStart(edition Edition, cday greg.RD) greg.RD {
 	numDapim := countDapim(edition)
 	startAbs := startAbsFor(edition)
 	target := readingsBefore(edition, cday) / numDapim * numDapim
 	if edition == Schottenstein {
-		return startAbs + int64(target)
+		return startAbs + greg.RD(target)
 	}
 	// Invert readingsBefore(): begin at the lower bound that assumes no
 	// skipped days, then add back however many were found, repeating until the
 	// count settles. Skipped days are sparse (two per Hebrew year), so adding
 	// them can only uncover a handful more and this converges after a couple
 	// of passes.
-	abs := startAbs + int64(target)
+	abs := startAbs + greg.RD(target)
 	deficit := target - readingsBefore(edition, abs)
 	for deficit > 0 {
-		abs += int64(deficit)
+		abs += greg.RD(deficit)
 		deficit = target - readingsBefore(edition, abs)
 	}
 	// A cycle boundary can land on a skipped day; advance to the first day
 	// that actually has a reading.
-	for skipDay(hdate.FromRD(abs)) {
+	for skipDay(hdate.MustFromRD(abs)) {
 		abs++
 	}
 	return abs
@@ -281,7 +293,7 @@ func skipDay(hd hdate.HDate) bool {
 
 // Calculates the number of YK and 9Av that occur during between
 // startAbs and endAbs.
-func numSpecialDays(edition Edition, startAbs, endAbs int64) int {
+func numSpecialDays(edition Edition, startAbs, endAbs greg.RD) int {
 	if edition == Schottenstein {
 		return 0
 	}

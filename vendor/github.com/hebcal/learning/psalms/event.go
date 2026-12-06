@@ -21,8 +21,8 @@ import (
 	"strings"
 
 	"github.com/hebcal/gematriya"
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/learning/internal/sefaria"
 	"github.com/hebcal/locales"
 )

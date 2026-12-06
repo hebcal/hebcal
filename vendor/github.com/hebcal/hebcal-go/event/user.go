@@ -1,7 +1,7 @@
 package event
 
 import (
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // UserEvent is a personal event: a Yahrzeit, a birthday, an anniversary.

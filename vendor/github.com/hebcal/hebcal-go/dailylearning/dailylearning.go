@@ -30,8 +30,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // CalendarFunc calculates the learning event for a given Hebrew date.

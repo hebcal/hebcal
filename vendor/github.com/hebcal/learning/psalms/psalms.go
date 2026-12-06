@@ -20,7 +20,7 @@ package psalms
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import (
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Reading is one day's slice of the 30-day Psalms cycle. Begin and End

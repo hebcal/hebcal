@@ -3,16 +3,16 @@ package dafweekly
 import (
 	"time"
 
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/dailylearning"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Register the Daf-a-Week schedule with the dailylearning registry under
 // two names: "dafWeekly" (the same daf every day of the week) and
 // "dafWeeklySunday" (only on Sundays).
 func init() {
-	start := hdate.FromRD(DafWeeklyStart)
+	start := hdate.MustFromRD(DafWeeklyStart)
 
 	dailylearning.AddCalendarFrom("dafWeekly", func(hd hdate.HDate, il bool) event.CalEvent {
 		daf, ok := New(hd)

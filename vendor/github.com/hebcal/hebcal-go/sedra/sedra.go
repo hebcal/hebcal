@@ -24,7 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/locales"
 )
 
@@ -272,10 +273,10 @@ func leapSedraArray(rhDay time.Weekday, ytype yearType, il bool) []int {
 // Sedra is the schedule of weekly Torah readings for an entire Hebrew year.
 // Construct one with New.
 type Sedra struct {
-	Year          int   // Hebrew year
-	IL            bool  // Israel flag (true for Israel schedule, false for Diaspora)
-	firstSaturday int64 // R.D. date of the first Shabbat of the year
-	theSedraArray []int // read-only array of parshiot read this year
+	Year          int     // Hebrew year
+	IL            bool    // Israel flag (true for Israel schedule, false for Diaspora)
+	firstSaturday greg.RD // R.D. date of the first Shabbat of the year
+	theSedraArray []int   // read-only array of parshiot read this year
 }
 
 // Parsha represents a Weekly Torah Reading (Parashat haShavua).
@@ -338,8 +339,8 @@ func chagReading(sat hdate.HDate, il bool) string {
 
 // New constructs a Sedra for the entire Hebrew year.
 //
-// year must be a valid Hebrew year, 1 or later; as elsewhere in this module
-// and in github.com/hebcal/hdate, an earlier year panics.
+// year must be in [hdate.MinYear, hdate.MaxYear]; another year panics, as
+// for hdate.MustNew.
 func New(year int, il bool) Sedra {
 	longC := hdate.LongCheshvan(year)
 	shortK := hdate.ShortKislev(year)
@@ -351,10 +352,10 @@ func New(year int, il bool) Sedra {
 	} else {
 		ytype = regular
 	}
-	rh := hdate.New(year, hdate.Tishrei, 1)
+	rh := hdate.MustNew(year, hdate.Tishrei, 1)
 	rhDay := rh.Weekday()
 	leap := hdate.IsLeapYear(year)
-	firstSaturday := hdate.DayOnOrBefore(time.Saturday, rh.Abs()+6)
+	firstSaturday := (rh.Abs() + 6).OnOrBefore(time.Saturday)
 	theSedraArray := getSedraArray(leap, rhDay, ytype, il)
 	return Sedra{Year: year, IL: il, firstSaturday: firstSaturday, theSedraArray: theSedraArray}
 }
@@ -363,13 +364,14 @@ func New(year int, il bool) Sedra {
 // R.D. date. A date outside the Sedra's own year is answered by the year it
 // belongs to, earlier or later.
 //
-// It panics if s is the zero Sedra rather than one made by New.
-func (s *Sedra) LookupByRD(rataDie int64) Parsha {
+// It panics if s is the zero Sedra rather than one made by New, or if the
+// Saturday is outside the Hebrew years hdate supports.
+func (s *Sedra) LookupByRD(rataDie greg.RD) Parsha {
 	sedraNumWeeks := len(s.theSedraArray)
 	if sedraNumWeeks == 0 {
 		panic("invalid Sedra state, did you forget sedra.New()?")
 	}
-	abs := hdate.DayOnOrBefore(time.Saturday, rataDie+6)
+	abs := (rataDie + 6).OnOrBefore(time.Saturday)
 	if abs < s.firstSaturday {
 		// The Saturday falls before this year's Rosh Hashana: ask the
 		// previous year.
@@ -388,7 +390,7 @@ func (s *Sedra) LookupByRD(rataDie int64) Parsha {
 	case idx >= 0:
 		return Parsha{Name: []string{parshiot[idx]}, Num: []int{idx + 1}, Chag: false}
 	case idx == -1:
-		return Parsha{Name: []string{chagReading(hdate.FromRD(abs), s.IL)}, Chag: true}
+		return Parsha{Name: []string{chagReading(hdate.MustFromRD(abs), s.IL)}, Chag: true}
 	default:
 		p1 := undoubled(idx)
 		p2 := p1 + 1
@@ -418,7 +420,7 @@ func (s *Sedra) FindParshaNum(num int) (hdate.HDate, error) {
 	}
 	for idx, candidate := range s.theSedraArray {
 		if candidate == parshaNum {
-			return hdate.FromRD(s.firstSaturday + int64(idx*7)), nil
+			return hdate.MustFromRD(s.firstSaturday + greg.RD(idx*7)), nil
 		}
 	}
 	return hdate.HDate{}, fmt.Errorf("parsha number %d is not read in year %d", num, s.Year)

@@ -25,8 +25,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 const (
@@ -38,7 +38,7 @@ const (
 
 // TanakhYomiStart is the R.D. number of the start of the Tanakh Yomi
 // cycle, Tuesday 26 October 1948 (23 Tishrei 5709).
-var TanakhYomiStart = greg.ToRD(1948, time.October, 26)
+var TanakhYomiStart = greg.MustToRD(1948, time.October, 26)
 
 type book struct {
 	name  string
@@ -111,8 +111,13 @@ func New(hd hdate.HDate) (Reading, bool) {
 		return Reading{}, false
 	}
 	hyear := hd.Year()
-	rh := hdate.ToRD(hyear, hdate.Tishrei, 1)
+	rh := hdate.MustToRD(hyear, hdate.Tishrei, 1)
 	startAbs := rh + 22 // 23 Tishrei
+	if hyear >= hdate.MaxYear && cday >= startAbs {
+		// This cycle ends on 22 Tishrei of the next year, past the last
+		// Hebrew year hebcal-go supports, so its length is unknown.
+		return Reading{}, false
+	}
 	if cday < startAbs {
 		// Tail of the previous year's cycle (Chronicles), read 1-22 Tishrei.
 		rhDow := rh % 7
@@ -230,15 +235,15 @@ func buildReadingTable(year int) readingTable {
 // calculateNumDaysToRead counts the reading days (excluding Shabbat and
 // skipped festivals) from 23 Tishrei of year to 22 Tishrei of year+1.
 func calculateNumDaysToRead(year int) int {
-	startAbs := hdate.ToRD(year, hdate.Tishrei, 23)
-	endAbs := hdate.ToRD(year+1, hdate.Tishrei, 22)
+	startAbs := hdate.MustToRD(year, hdate.Tishrei, 23)
+	endAbs := hdate.MustToRD(year, hdate.Elul, 29) + 22 // 22 Tishrei of year+1
 	return countReadingDays(startAbs, endAbs+1)
 }
 
 // yearReadingDays holds the prefix sums of reading days for one Hebrew year.
 type yearReadingDays struct {
-	rh     int64   // R.D. day number of 1 Tishrei
-	length int64   // length of the Hebrew year in days
+	rh     greg.RD // R.D. day number of 1 Tishrei
+	length greg.RD // length of the Hebrew year in days
 	prefix []int32 // prefix[i] is the number of reading days in [rh, rh+i)
 }
 
@@ -260,11 +265,11 @@ func getYearReadingDays(year int) *yearReadingDays {
 	if info, ok := yearCache[year]; ok {
 		return info
 	}
-	rh := hdate.ToRD(year, hdate.Tishrei, 1)
-	length := hdate.ToRD(year+1, hdate.Tishrei, 1) - rh
+	rh := hdate.MustToRD(year, hdate.Tishrei, 1)
+	length := greg.RD(hdate.DaysInYear(year))
 	prefix := make([]int32, length+1)
 	count := int32(0)
-	for i := int64(0); i < length; i++ {
+	for i := greg.RD(0); i < length; i++ {
 		prefix[i] = count
 		if !skipDayAbs(rh + i) {
 			count++
@@ -281,10 +286,10 @@ func getYearReadingDays(year int) *yearReadingDays {
 
 // countReadingDays returns the number of reading days (days that are not
 // skipped) in the half-open range [startAbs, endAbs).
-func countReadingDays(startAbs, endAbs int64) int {
+func countReadingDays(startAbs, endAbs greg.RD) int {
 	count := 0
 	for abs := startAbs; abs < endAbs; {
-		info := getYearReadingDays(hdate.FromRD(abs).Year())
+		info := getYearReadingDays(hdate.MustFromRD(abs).Year())
 		stop := info.rh + info.length
 		if endAbs < stop {
 			stop = endAbs
@@ -295,8 +300,8 @@ func countReadingDays(startAbs, endAbs int64) int {
 	return count
 }
 
-func skipDayAbs(abs int64) bool {
-	return skipDay(hdate.FromRD(abs))
+func skipDayAbs(abs greg.RD) bool {
+	return skipDay(hdate.MustFromRD(abs))
 }
 
 // skipDay reports whether Tanakh Yomi is not studied on the given date.
@@ -339,7 +344,7 @@ func skipDay(hd hdate.HDate) bool {
 // Friday or Shabbat, and (from 5764) moved from Monday to Tuesday so Yom
 // HaZikaron does not begin on Motzei Shabbat.
 func yomHaAtzmautDay(year int) int {
-	pdow := hdate.ToRD(year, hdate.Nisan, 15) % 7
+	pdow := hdate.MustToRD(year, hdate.Nisan, 15) % 7
 	switch {
 	case pdow == 0:
 		return 3

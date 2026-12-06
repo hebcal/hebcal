@@ -23,8 +23,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/learning/mishnayomi"
 )
 
@@ -34,7 +34,7 @@ const cycleLen = 525
 
 // PerekYomiStart is the R.D. number of the start of the Perek Yomi cycle,
 // Shabbat 9 February 2002 (27 Sh'vat 5762).
-var PerekYomiStart = greg.ToRD(2002, time.February, 9)
+var PerekYomiStart = greg.MustToRD(2002, time.February, 9)
 
 // tractates is the Mishnah's tractate ordering, shared with the
 // mishnayomi package.

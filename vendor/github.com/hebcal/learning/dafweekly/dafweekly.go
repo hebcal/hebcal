@@ -23,8 +23,8 @@ package dafweekly
 import (
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/learning/dafyomi"
 )
 
@@ -33,7 +33,7 @@ const numDays = 2711 * 7
 
 // DafWeeklyStart is the R.D. number of the start of the Daf-a-Week cycle,
 // Sunday 6 March 2005 (25 Adar I 5765).
-var DafWeeklyStart = greg.ToRD(2005, time.March, 6)
+var DafWeeklyStart = greg.MustToRD(2005, time.March, 6)
 
 // New calculates the Daf-a-Week page for the given date. The same daf is
 // returned for every day of a given week.

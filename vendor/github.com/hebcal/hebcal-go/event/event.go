@@ -6,7 +6,7 @@ package event
 import (
 	"time"
 
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Hebcal - A Jewish Calendar Generator

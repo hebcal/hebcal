@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/locales"
 
 	"github.com/hebcal/hebcal-go/event"
@@ -195,7 +195,7 @@ func makeKiddushLevanaEvent(hyear int, hmonth hdate.HMonth, opts *calConfig) (Ki
 	// Find the civil date on which the Maharil's time falls.
 	// Zmanim only computes this zman between the 11th and 16th of the month.
 	for dd := 11; dd <= 16; dd++ {
-		hd := hdate.New(hyear, hmonth, dd)
+		hd := hdate.MustNew(hyear, hmonth, dd)
 		z := newZmanim(hd, opts)
 		unadjusted := z.SofZmanKidushLevanaBetweenMoldos(time.Time{}, time.Time{})
 		if unadjusted.IsZero() {

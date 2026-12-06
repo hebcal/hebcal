@@ -21,9 +21,10 @@ import (
 	"fmt"
 )
 
-// GetYahrzeit calculates yahrzeit.
+// Yahrzeit calculates yahrzeit.
 // hyear must be after original date of death.
-// Returns an error when requested year precedes or is same as original year.
+// Returns an error when requested year precedes or is same as original year,
+// or is after MaxYear.
 //
 // Hebcal uses the algorithm defined in "Calendrical Calculations"
 // by Edward M. Reingold and Nachum Dershowitz.
@@ -44,7 +45,7 @@ import (
 //     Shevat.
 //   - In all other cases, use the normal (that is, same month number) anniversary
 //     of the date of death. [Calendrical Calculations p. 113]
-func GetYahrzeit(hyear int, date HDate) (HDate, error) {
+func Yahrzeit(hyear int, date HDate) (HDate, error) {
 	if hyear <= date.Year() {
 		return HDate{}, fmt.Errorf("year %d occurs on or before original date", hyear)
 	}
@@ -54,12 +55,20 @@ func GetYahrzeit(hyear int, date HDate) (HDate, error) {
 	case month == Cheshvan && day == 30 && !LongCheshvan(date.Year()+1):
 		// If it's Heshvan 30 it depends on the first anniversary;
 		// if that was not Heshvan 30, use the day before Kislev 1.
-		hd := FromRD(ToRD(hyear, Kislev, 1) - 1)
+		hd, err := New(hyear, Kislev, 1)
+		if err != nil {
+			return HDate{}, err
+		}
+		hd = hd.Prev()
 		month, day = hd.Month(), hd.Day()
 	case month == Kislev && day == 30 && ShortKislev(date.Year()+1):
 		// If it's Kislev 30 it depends on the first anniversary;
 		// if that was not Kislev 30, use the day before Teveth 1.
-		hd := FromRD(ToRD(hyear, Tevet, 1) - 1)
+		hd, err := New(hyear, Tevet, 1)
+		if err != nil {
+			return HDate{}, err
+		}
+		hd = hd.Prev()
 		month, day = hd.Month(), hd.Day()
 	case month == Adar2:
 		// If it's Adar II, use the same day in last month of year (Adar or Adar II).
@@ -79,12 +88,13 @@ func GetYahrzeit(hyear int, date HDate) (HDate, error) {
 		month, day = Tevet, 1
 	}
 
-	return New(hyear, month, day), nil
+	return New(hyear, month, day)
 }
 
-// GetBirthdayOrAnniversary calculates a birthday or anniversary (non-yahrzeit).
-// hyear must be after original date of anniversary.
-// Returns an error when requested year precedes or is same as original year.
+// BirthdayOrAnniversary calculates a birthday or anniversary (non-yahrzeit).
+// hyear must be on or after original date of anniversary.
+// Returns an error when requested year precedes original year, or is after
+// MaxYear.
 //
 // Hebcal uses the algorithm defined in "Calendrical Calculations"
 // by Edward M. Reingold and Nachum Dershowitz.
@@ -98,7 +108,7 @@ func GetYahrzeit(hyear int, date HDate) (HDate, error) {
 // Someone born on the thirtieth day of Marcheshvan, Kislev, or Adar I
 // has his birthday postponed until the first of the following month in
 // years where that day does not occur. [Calendrical Calculations p. 111]
-func GetBirthdayOrAnniversary(hyear int, date HDate) (HDate, error) {
+func BirthdayOrAnniversary(hyear int, date HDate) (HDate, error) {
 	origYear := date.Year()
 	if hyear == origYear {
 		return date, nil
@@ -121,5 +131,5 @@ func GetBirthdayOrAnniversary(hyear int, date HDate) (HDate, error) {
 		month = Nisan
 		day = 1
 	}
-	return New(hyear, month, day), nil
+	return New(hyear, month, day)
 }

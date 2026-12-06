@@ -20,8 +20,8 @@ how `@hebcal/learning` plugs into `@hebcal/core`.
     (`event.BriefRenderer`, `event.Memoer`): implement them only where
     @hebcal/learning's `renderBrief()` / `memo` differ from `render()`.
   - `hebcal` — `HebrewCalendar` reads `Options.DailyLearning []string` and
-    looks up each name per day. (`DafYomi`/`MishnaYomi`/`NachYomi`/`YerushalmiYomi`
-    bools also resolve through the registry.)
+    looks up each name per day. It is the only way to request a schedule:
+    there are no per-schedule `Options` bools or `event.Flags` bits.
 - **This module** (`learning`) depends on hebcal-go and supplies the schedules.
   Dependency direction is one-way: `learning → hebcal-go`. Never make hebcal-go
   import this module.
@@ -63,11 +63,10 @@ Each sub-package (`dafyomi`, `mishnayomi`, `nachyomi`, `yerushalmi`, `nine29`,
 2. Note the exact registered name(s) and start date (TS `Date(y, m0, d)` months
    are 0-indexed; Go `greg.ToRD(y, time.Month, d)` is 1-indexed).
 3. R.D. convention matches TS `abs`: `abs % 7` is `0=Sun … 5=Fri, 6=Sat`;
-   `hdate.FromRD(abs).Weekday()` and `hd.Abs()` (int64) are the tools.
+   `abs.Weekday()` and `hd.Abs()` (a `greg.RD`, from `github.com/hebcal/hebcal-go/greg`) are the tools.
 4. Reuse existing data/logic instead of duplicating — e.g. `dafweekly` calls the
    exported `dafyomi.FindDaf(idx)`. Generate big tables from JSON with a script.
-5. Plugin schedules return `event.DailyLearning` from `Flags()`. (The
-   original four keep their dedicated flags: `event.DafYomi`, etc.) The
+5. Plugin schedules return `event.DailyLearning` from `Flags()`. The
    struct's date field is unexported (`date`), because the interface method
    is `Date()`. Implement
    `Desc()` as `return ev.Basename()` and `URL()` from the TS event's `url()`

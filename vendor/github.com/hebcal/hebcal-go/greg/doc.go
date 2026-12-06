@@ -1,10 +1,16 @@
 // Package greg converts between Gregorian/Julian dates and R.D. (Rata Die)
-// day numbers.
+// day numbers, of type [RD].
 //
 // An R.D. number is an absolute number equal to the number of days that
 // elapsed from a fixed point in time. Negative numbers represent days before
 // that fixed point. This package uses the Gregorian date 12/31/1 BCE (or the
-// equivalent Julian date 1/2/1 CE) as its fixed point.
+// equivalent Julian date 1/2/1 CE) as its fixed point, so R.D. 1 is Monday,
+// January 1, 1 CE on the proleptic Gregorian calendar.
+//
+// [ToRD] and [ProlepticToRD] accept the years [MinYear] (-3761, in which
+// Hebrew year 1 begins) to [MaxYear] (29007), and return an error matching
+// [ErrOutOfRange] for any other. [FromRD] and [ProlepticFromRD] are defined
+// for every RD.
 //
 // The Julian calendar is used before September 1752 and the Gregorian calendar
 // thereafter. The days between 9/2/1752 and 9/14/1752 (exclusive) never

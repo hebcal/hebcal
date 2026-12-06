@@ -24,8 +24,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Daf represents a page of Talmud, such as Pesachim 103
@@ -77,8 +77,8 @@ var shas0 = []Daf{
 	{Name: "Niddah", Blatt: 73},
 }
 
-var osday = greg.ToRD(1923, time.September, 11)
-var nsday = greg.ToRD(1975, time.June, 24)
+var osday = greg.MustToRD(1923, time.September, 11)
+var nsday = greg.MustToRD(1975, time.June, 24)
 
 // New calculates the Daf Yomi for given date.
 //

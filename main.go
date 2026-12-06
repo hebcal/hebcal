@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/dailylearning"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/hebcal-go/hebcal"
 	"github.com/hebcal/hebcal-go/zmanim"
 	_ "github.com/hebcal/learning"
@@ -140,13 +140,14 @@ func parseArgs(argv []string, envOpts string) (*config, error) {
 	opt.FlagLong(&c.cal.IsHebrewYear,
 		"hebrew-date", 'H', "Use Hebrew date ranges - only needed when e.g. hebcal -H 5373")
 
-	opt.FlagLong(&c.cal.DafYomi,
+	var dafYomiSw, mishnaYomiSw, nachYomiSw, yerushalmiSw bool
+	opt.FlagLong(&dafYomiSw,
 		"daf-yomi", 'F', "Output the Daf Yomi (Bavli) for the entire date range")
-	opt.FlagLong(&c.cal.MishnaYomi,
+	opt.FlagLong(&mishnaYomiSw,
 		"mishna-yomi", 0, "Output the Mishna Yomi for the entire date range")
-	opt.FlagLong(&c.cal.NachYomi,
+	opt.FlagLong(&nachYomiSw,
 		"nach-yomi", 0, "Output the Nach Yomi for the entire date range")
-	opt.FlagLong(&c.cal.YerushalmiYomi,
+	opt.FlagLong(&yerushalmiSw,
 		"yerushalmi", 0, "Output the Yerushalmi Yomi for the entire date range")
 	opt.FlagLong(&c.cal.YomKippurKatan,
 		"ykk", 0, "Include Yom Kippur Katan, minor day of atonement occurring monthly on the day preceding each Rosh Chodesh")
@@ -219,17 +220,31 @@ on the yahrtzeit. Events are printed regardless of the
 	if *iso8601datesSw {
 		c.dateFmt = dateISO
 	}
-	if *schottenstein {
-		c.cal.YerushalmiYomi = true
-		c.cal.YerushalmiEdition = hebcal.Schottenstein
-	}
-	c.cal.DailyLearning = *dailyLearning
-	for _, name := range c.cal.DailyLearning {
+	for _, name := range *dailyLearning {
 		if !dailylearning.Has(name) {
 			return nil, fmt.Errorf("unknown --daily-learning calendar: %s\nvalid calendars are: %s",
 				name, strings.Join(dailylearning.Calendars(), ", "))
 		}
 	}
+	// The legacy per-schedule flags are shorthands for --daily-learning
+	// names, listed in the order hebcal has always printed them.
+	var learning []string
+	if dafYomiSw {
+		learning = append(learning, "dafYomi")
+	}
+	switch {
+	case *schottenstein:
+		learning = append(learning, "yerushalmi-schottenstein")
+	case yerushalmiSw:
+		learning = append(learning, "yerushalmi-vilna")
+	}
+	if mishnaYomiSw {
+		learning = append(learning, "mishnaYomi")
+	}
+	if nachYomiSw {
+		learning = append(learning, "nachYomi")
+	}
+	c.cal.DailyLearning = appendUniqueFold(learning, *dailyLearning...)
 
 	switch {
 	case *ashkenaziSw && *utf8HebrewSw:
@@ -384,7 +399,11 @@ func (c *config) parseDateArgs(opt *getopt.Set) error {
 	case 0:
 		now := time.Now()
 		if c.cal.IsHebrewYear {
-			c.year = c.fromGregorian(now.Date()).Year()
+			today, err := c.fromGregorian(now.Date())
+			if err != nil {
+				return err
+			}
+			c.year = today.Year()
 		} else {
 			c.year = now.Year()
 		}
@@ -478,7 +497,7 @@ func (c *config) parseMonth(arg string) error {
 	return nil
 }
 
-func (c *config) fromGregorian(year int, month time.Month, day int) hdate.HDate {
+func (c *config) fromGregorian(year int, month time.Month, day int) (hdate.HDate, error) {
 	if c.cal.NoJulian {
 		return hdate.FromProlepticGregorian(year, month, day)
 	}
@@ -486,34 +505,40 @@ func (c *config) fromGregorian(year int, month time.Month, day int) hdate.HDate 
 }
 
 // setDateRange sets the Start/End or Year fields of c.cal from the
-// requested date range.
-func (c *config) setDateRange() {
+// requested date range. It returns an error for a date the Hebrew calendar
+// cannot hold: a year outside the supported range, or a day that does not
+// exist.
+func (c *config) setDateRange() error {
+	var err error
 	switch c.rangeType {
 	case rangeToday:
 		c.cal.AddHebrewDates = true
-		c.cal.Start = c.fromGregorian(c.year, c.gregMonth, c.day)
+		c.cal.Start, err = c.fromGregorian(c.year, c.gregMonth, c.day)
 		c.cal.End = c.cal.Start
 	case rangeDay:
 		c.cal.AddHebrewDates = true
 		if c.cal.IsHebrewYear {
-			c.cal.Start = hdate.New(c.year, c.hebMonth, c.day)
+			c.cal.Start, err = hdate.New(c.year, c.hebMonth, c.day)
 		} else {
-			c.cal.Start = c.fromGregorian(c.year, c.gregMonth, c.day)
+			c.cal.Start, err = c.fromGregorian(c.year, c.gregMonth, c.day)
 		}
 		c.cal.End = c.cal.Start
 	case rangeMonth:
 		if c.cal.IsHebrewYear {
-			c.cal.Start = hdate.New(c.year, c.hebMonth, 1)
-			c.cal.End = hdate.New(c.year, c.hebMonth, c.cal.Start.DaysInMonth())
+			if c.cal.Start, err = hdate.New(c.year, c.hebMonth, 1); err == nil {
+				c.cal.End = hdate.MustNew(c.year, c.hebMonth, c.cal.Start.DaysInMonth())
+			}
 		} else {
-			c.cal.Start = c.fromGregorian(c.year, c.gregMonth, 1)
-			c.cal.End = c.fromGregorian(c.year, c.gregMonth, greg.DaysIn(c.gregMonth, c.year))
+			if c.cal.Start, err = c.fromGregorian(c.year, c.gregMonth, 1); err == nil {
+				c.cal.End, err = c.fromGregorian(c.year, c.gregMonth, greg.DaysIn(c.gregMonth, c.year))
+			}
 		}
 	case rangeYear:
 		c.cal.Year = c.year
 	default:
 		panic(fmt.Sprintf("unknown range type %d", c.rangeType))
 	}
+	return err
 }
 
 // runCommand runs an informational command such as "info" or "cities".
@@ -553,7 +578,10 @@ func main() {
 		return
 	}
 
-	c.setDateRange()
+	if err := c.setDateRange(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if c.isTodayChag {
 		// The reason printed with --verbose always gives 24-hour times.
 		// Events keep the clock format they were generated with.
@@ -753,3 +781,22 @@ Type "hebcal warranty" for more details.
 WWW:
             https://github.com/hebcal/hebcal-go
 `
+
+// appendUniqueFold appends each name not already in list, compared
+// case-insensitively (as dailylearning names are), so that e.g. -F with
+// --daily-learning=dafyomi doesn't print each day's Daf Yomi twice.
+func appendUniqueFold(list []string, names ...string) []string {
+	for _, name := range names {
+		dup := false
+		for _, have := range list {
+			if strings.EqualFold(have, name) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			list = append(list, name)
+		}
+	}
+	return list
+}

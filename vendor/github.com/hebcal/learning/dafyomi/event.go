@@ -21,8 +21,8 @@ import (
 	"strings"
 
 	"github.com/hebcal/gematriya"
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/locales"
 )
 
@@ -50,7 +50,7 @@ func (ev dafYomiEvent) Render(locale string) string {
 }
 
 func (ev dafYomiEvent) Flags() event.Flags {
-	return event.DafYomi | event.DailyLearning
+	return event.DailyLearning
 }
 
 func (ev dafYomiEvent) Emoji() string {

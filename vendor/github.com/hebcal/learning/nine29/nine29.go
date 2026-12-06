@@ -26,8 +26,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Total929Chapters is the number of chapters in the Hebrew Bible (Tanakh).
@@ -35,15 +35,15 @@ const Total929Chapters = 929
 
 // Nine29Start is the R.D. number of the start of the first 929 cycle,
 // Sunday 21 December 2014.
-var Nine29Start = greg.ToRD(2014, time.December, 21)
+var Nine29Start = greg.MustToRD(2014, time.December, 21)
 
 // Cycle 1 ended Wed 18 April 2018 (Israel's 70th Independence Day). The
 // historical schedule had additional skip days so chapter 929 landed
 // earlier than the simple Fri/Sat-only formula would predict. Cycle 2
 // did not begin until Sunday 15 July 2018 — a ~3-month gap unique to this
 // transition; subsequent cycles restart the following Sunday.
-var nine29EndCycle1 = greg.ToRD(2018, time.April, 18)
-var nine29StartCycle2 = greg.ToRD(2018, time.July, 15)
+var nine29EndCycle1 = greg.MustToRD(2018, time.April, 18)
+var nine29StartCycle2 = greg.MustToRD(2018, time.July, 15)
 
 // Reading is the 929 reading for a single day.
 type Reading struct {
@@ -55,9 +55,9 @@ type Reading struct {
 
 // skipDay reports whether the given R.D. day is a Friday or Saturday,
 // when no 929 chapter is read.
-func skipDay(abs int64) bool {
-	dow := abs % 7 // 0=Sun .. 5=Fri, 6=Sat
-	return dow == 5 || dow == 6
+func skipDay(abs greg.RD) bool {
+	dow := abs.Weekday()
+	return dow == time.Friday || dow == time.Saturday
 }
 
 // lastChapterOffset is the day offset from the start of a cycle (always a
@@ -80,7 +80,7 @@ const cycleDays = lastChapterOffset + 4
 //
 // Whole weeks contribute 5 chapters each; the partial week contributes one
 // per day from Sunday through Thursday, capped at 5 since Fri/Sat are skipped.
-func chaptersInDays(days int64) int {
+func chaptersInDays(days greg.RD) int {
 	partial := days % 7
 	if partial > 5 {
 		partial = 5
@@ -104,7 +104,7 @@ func New(hd hdate.HDate) (Reading, bool) {
 	// ~3-month gap, so cycle 1 is special-cased; from cycle 2 onward the
 	// cycles repeat on a fixed cycleDays period.
 	var cycleNumber int
-	var cycleStart int64
+	var cycleStart greg.RD
 	if abs < nine29StartCycle2 {
 		cycleNumber = 1
 		cycleStart = Nine29Start

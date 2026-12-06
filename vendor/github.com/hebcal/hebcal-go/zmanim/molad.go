@@ -19,14 +19,17 @@ package zmanim
 import (
 	"time"
 
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/hebcal-go/molad"
 )
 
 // hebrewDate returns the Hebrew date of the civil date this Zmanim describes.
-// The Gregorian fields are proleptic, as in [time.Time].
-func (z *Zmanim) hebrewDate() hdate.HDate {
-	return hdate.FromProlepticGregorian(z.Year, z.Month, z.Day)
+// The Gregorian fields are proleptic, as in [time.Time]. ok is false for a
+// date outside the range hdate supports; the molad-based times are then the
+// zero time.
+func (z *Zmanim) hebrewDate() (hd hdate.HDate, ok bool) {
+	hd, err := hdate.FromProlepticGregorian(z.Year, z.Month, z.Day)
+	return hd, err == nil
 }
 
 // moladOf returns the molad of the Hebrew month containing hd.
@@ -70,14 +73,16 @@ func (z *Zmanim) moladBasedTime(t, alos, tzais time.Time, techila bool) time.Tim
 // For the traditional day of week, hour, minutes and chalakim, see
 // [molad.Molad].
 func (z *Zmanim) ZmanMolad() time.Time {
-	hd := z.hebrewDate()
+	hd, ok := z.hebrewDate()
+	if !ok {
+		return time.Time{}
+	}
 	if hd.Day() > 2 && hd.Day() < 27 {
 		return time.Time{}
 	}
 	t := z.moladBasedTime(moladOf(hd).Instant(), time.Time{}, time.Time{}, true)
 	// a molad at the end of the month belongs to the following month
-	if t.IsZero() && hd.Day() > 26 {
-		next := hdate.FromRD(hd.Abs() + 7)
+	if next, err := hdate.FromRD(hd.Abs() + 7); t.IsZero() && hd.Day() > 26 && err == nil {
 		t = z.moladBasedTime(moladOf(next).Instant(), time.Time{}, time.Time{}, true)
 	}
 	return t
@@ -91,7 +96,10 @@ func (z *Zmanim) ZmanMolad() time.Time {
 // following tzais is returned instead. Pass the zero time for either to get
 // the unadjusted time.
 func (z *Zmanim) TchilasZmanKidushLevana3Days(alos, tzais time.Time) time.Time {
-	hd := z.hebrewDate()
+	hd, ok := z.hebrewDate()
+	if !ok {
+		return time.Time{}
+	}
 	// In the extreme case of Rapa Iti in Dec 2027 this is the evening of the
 	// 30th; in Anadyr in Jan 2071, the 5th.
 	if hd.Day() > 5 && hd.Day() < 30 {
@@ -99,8 +107,7 @@ func (z *Zmanim) TchilasZmanKidushLevana3Days(alos, tzais time.Time) time.Time {
 	}
 	t := z.moladBasedTime(moladOf(hd).TchilasZmanKidushLevana3Days(), alos, tzais, true)
 	// the following month's time can fall on the evening of the 30th
-	if t.IsZero() && hd.Day() == 30 {
-		next := hdate.FromRD(hd.Abs() + 7)
+	if next, err := hdate.FromRD(hd.Abs() + 7); t.IsZero() && hd.Day() == 30 && err == nil {
 		t = z.moladBasedTime(moladOf(next).TchilasZmanKidushLevana3Days(), time.Time{}, time.Time{}, true)
 	}
 	return t
@@ -113,7 +120,10 @@ func (z *Zmanim) TchilasZmanKidushLevana3Days(alos, tzais time.Time) time.Time {
 // If alos and tzais are both non-zero and the time falls between them, the
 // following tzais is returned instead.
 func (z *Zmanim) TchilasZmanKidushLevana7Days(alos, tzais time.Time) time.Time {
-	hd := z.hebrewDate()
+	hd, ok := z.hebrewDate()
+	if !ok {
+		return time.Time{}
+	}
 	if hd.Day() < 4 || hd.Day() > 9 {
 		return time.Time{}
 	}
@@ -127,7 +137,10 @@ func (z *Zmanim) TchilasZmanKidushLevana7Days(alos, tzais time.Time) time.Time {
 // If alos and tzais are both non-zero and the time falls between them, that
 // morning's alos (the end of the last night) is returned instead.
 func (z *Zmanim) SofZmanKidushLevanaBetweenMoldos(alos, tzais time.Time) time.Time {
-	hd := z.hebrewDate()
+	hd, ok := z.hebrewDate()
+	if !ok {
+		return time.Time{}
+	}
 	if hd.Day() < 11 || hd.Day() > 16 {
 		return time.Time{}
 	}
@@ -141,7 +154,10 @@ func (z *Zmanim) SofZmanKidushLevanaBetweenMoldos(alos, tzais time.Time) time.Ti
 // If alos and tzais are both non-zero and the time falls between them, that
 // morning's alos is returned instead.
 func (z *Zmanim) SofZmanKidushLevana15Days(alos, tzais time.Time) time.Time {
-	hd := z.hebrewDate()
+	hd, ok := z.hebrewDate()
+	if !ok {
+		return time.Time{}
+	}
 	if hd.Day() < 11 || hd.Day() > 17 {
 		return time.Time{}
 	}

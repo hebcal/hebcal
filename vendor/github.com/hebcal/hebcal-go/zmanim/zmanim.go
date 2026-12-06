@@ -381,19 +381,21 @@ func (z *Zmanim) riseSetOffset(t time.Time, offset int, roundTime bool) time.Tim
 	if t.IsZero() {
 		return t
 	}
-	year, month, day := t.Date()
-	hour, min, sec := t.Clock()
+	t = t.In(z.TimeZone)
 	if roundTime {
 		// For positive offsets only, round up to next minute if needed. This
 		// matches @hebcal/core Zmanim.sunsetOffset: the base time's seconds are
 		// dropped (flooring candle-lighting, a negative offset) and only a
-		// positive offset (Havdalah) rounds up when >= 30s.
-		if offset > 0 && sec >= 30 {
+		// positive offset (Havdalah) rounds up when >= 30s. Seconds are those
+		// of UTC, which differ from local ones in a local-mean-time zone.
+		if offset > 0 && t.UTC().Second() >= 30 {
 			offset++
 		}
-		sec = 0
+		t = t.Truncate(time.Minute)
 	}
-	return time.Date(year, month, day, hour, min+offset, sec, 0, z.TimeZone)
+	// Elapsed minutes, not wall-clock ones: across a DST change an hour
+	// after 00:07 is 01:07 on the clock either way.
+	return t.Add(time.Duration(offset) * time.Minute)
 }
 
 // Returns sunrise + offset minutes (either positive or negative).

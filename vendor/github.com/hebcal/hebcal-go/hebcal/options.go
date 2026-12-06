@@ -19,21 +19,9 @@ package hebcal
 import (
 	"time"
 
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/hebcal-go/zmanim"
-)
-
-// YerushalmiEdition selects which page numbering is used for Yerushalmi
-// Yomi (the Jerusalem Talmud daily learning schedule).
-type YerushalmiEdition int
-
-const (
-	// Vilna Edition. The classic Vilna cycle takes ~4.25 years and skips
-	// both Yom Kippur and Tisha B'Av.
-	Vilna YerushalmiEdition = 1 + iota
-	// Schottenstein Edition. Uses different page numbers and takes ~6 years.
-	Schottenstein
 )
 
 // UserEventSpec asks for a personal event that recurs on a Hebrew date every
@@ -163,23 +151,13 @@ type Options struct {
 	NoSpecialShabbat bool
 	// NoHolidays suppresses the regular holidays.
 	NoHolidays bool
-	// DafYomi adds the Babylonian Talmud Daf Yomi.
-	DafYomi bool
-	// MishnaYomi adds Mishna Yomi.
-	MishnaYomi bool
-	// YerushalmiYomi adds the Jerusalem Talmud Daf Yomi.
-	YerushalmiYomi bool
-	// NachYomi adds Nach Yomi.
-	NachYomi bool
 	// DailyLearning adds daily learning schedules by registered name (e.g.
-	// "929", "rambam1", "rambam3"). Names are case-insensitive and resolved
+	// "dafYomi", "mishnaYomi", "nachYomi", "yerushalmi-vilna",
+	// "yerushalmi-schottenstein", "929", "rambam1", "rambam3"). Names are case-insensitive and resolved
 	// through the dailylearning registry; a schedule provider such as
 	// github.com/hebcal/learning must be imported to register them. Unknown
 	// or unregistered names are silently ignored.
 	DailyLearning []string
-	// YerushalmiEdition is the edition of Yerushalmi Yomi, Vilna (the
-	// default) or Schottenstein.
-	YerushalmiEdition YerushalmiEdition
 	// Omer adds the days of the Omer.
 	Omer bool
 	// Molad adds an event announcing the molad, on the Saturday before Rosh

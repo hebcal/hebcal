@@ -1,9 +1,9 @@
 package nine29
 
 import (
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/dailylearning"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Register the 929 schedule with the dailylearning registry under the
@@ -15,5 +15,5 @@ func init() {
 			return nil
 		}
 		return NewNine29Event(hd, reading)
-	}, hdate.FromRD(Nine29Start))
+	}, hdate.MustFromRD(Nine29Start))
 }

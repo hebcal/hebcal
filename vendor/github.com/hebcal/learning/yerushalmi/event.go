@@ -20,8 +20,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/learning/dafyomi"
 	"github.com/hebcal/learning/internal/hebrew"
 	"github.com/hebcal/learning/internal/sefaria"
@@ -62,7 +62,7 @@ func (ev yyomiEvent) RenderBrief(locale string) string {
 }
 
 func (ev yyomiEvent) Flags() event.Flags {
-	return event.YerushalmiYomi | event.DailyLearning
+	return event.DailyLearning
 }
 
 func (ev yyomiEvent) Emoji() string {
@@ -76,8 +76,11 @@ func (ev yyomiEvent) Basename() string {
 	return ev.Daf.String()
 }
 
+// Categories is "yerushalmi" followed by the edition ("vilna" or
+// "schottenstein"), as @hebcal/learning's YerushalmiYomiEvent has it, so the
+// two editions can be told apart by category.
 func (ev yyomiEvent) Categories() []string {
-	return []string{"yerushalmi"}
+	return []string{"yerushalmi", ev.Edition.String()}
 }
 
 // URL returns a link to sefaria.org for the daf, e.g.

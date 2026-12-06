@@ -18,14 +18,50 @@ package greg
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import (
+	"errors"
+	"fmt"
+	"math"
 	"time"
 )
 
+// The supported range of years for ToRD and ProlepticToRD. MinYear is the
+// year in which Hebrew year 1 begins (Julian 10/7/3761 BCE, written -3761
+// here), and MaxYear is the last year whose every day falls in a Hebrew year
+// hdate supports (its MaxYear, 32767, ends on 1/25/29008). Every R.D. in this
+// range fits easily in an RD: 12/31/29007 is R.D. 10,594,588.
+const (
+	MinYear = -3761
+	MaxYear = 29007
+)
+
+// Errors returned by ToRD and ProlepticToRD. Compare with errors.Is.
+var (
+	// ErrOutOfRange: the year is outside [MinYear, MaxYear].
+	ErrOutOfRange = errors.New("date out of supported range")
+	// ErrInvalidDate: a date that never existed, year 0 or a day between
+	// 9/2/1752 and 9/14/1752 in ToRD.
+	ErrInvalidDate = errors.New("invalid date")
+)
+
+// dateError is an error about one date that also matches the kind of
+// mistake it is, ErrOutOfRange or ErrInvalidDate, with errors.Is.
+type dateError struct {
+	msg  string
+	kind error
+}
+
+func (e *dateError) Error() string { return e.msg }
+func (e *dateError) Unwrap() error { return e.kind }
+
+func checkYear(year int) error {
+	if year < MinYear || year > MaxYear {
+		return &dateError{fmt.Sprintf("year %d is outside the supported range %d to %d", year, MinYear, MaxYear), ErrOutOfRange}
+	}
+	return nil
+}
+
 // The dates on which we switch from the Julian to the Gregorian calendar.
 // All days between these dates (exclusive) are invalid.
-//
-// These are the canonical values; the equivalent GREG_ADJUSTMENT_BEGIN and
-// GREG_ADJUSTMENT_END variables are derived from them.
 const (
 	gregAdjustmentBeginYear  = 1752
 	gregAdjustmentBeginMonth = time.September
@@ -35,17 +71,10 @@ const (
 	gregAdjustmentEndMonth = time.September
 	gregAdjustmentEndDay   = 14
 
-	// gregAdjustmentBeginRD is the R.D. number of GREG_ADJUSTMENT_BEGIN, the
-	// final day of the Julian period. Any R.D. at or below it is Julian.
+	// gregAdjustmentBeginRD is the R.D. number of 9/2/1752, the final day of
+	// the Julian period. Any R.D. at or below it is Julian.
 	// TestGregAdjustmentBeginRD asserts this stays in sync with ToRD.
 	gregAdjustmentBeginRD = 639796
-)
-
-// The dates on which we switch from Julian to Gregorian.
-// All days between these dates (exclusive) are invalid.
-var (
-	GREG_ADJUSTMENT_BEGIN = time.Date(gregAdjustmentBeginYear, gregAdjustmentBeginMonth, gregAdjustmentBeginDay, 0, 0, 0, 0, time.Local)
-	GREG_ADJUSTMENT_END   = time.Date(gregAdjustmentEndYear, gregAdjustmentEndMonth, gregAdjustmentEndDay, 0, 0, 0, 0, time.Local)
 )
 
 // 1-based month lengths in a non-leap year.
@@ -53,17 +82,17 @@ var monthLen = [13]int{0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
 
 // DaysIn returns the number of days in the Gregorian/Julian month.
 func DaysIn(m time.Month, year int) int {
-	if m == time.February && IsLeapYear(year) {
+	if m == time.February && isLeapYear(year) {
 		return 29
 	}
 	return monthLen[m]
 }
 
-// IsLeapYear returns true if the year is a leap year.
+// isLeapYear returns true if the year is a leap year.
 //
 // Years before the switch to the Gregorian calendar follow the Julian rule
 // (every 4th year), so the century exception does not apply to them.
-func IsLeapYear(year int) bool {
+func isLeapYear(year int) bool {
 	// Adjust and pretend 0 was a valid year to simplify the math.
 	// This change is internal and localized to this function.
 	if year < 0 {
@@ -81,13 +110,6 @@ func IsLeapYear(year int) bool {
 	return year%4 == 0
 }
 
-// DateToRD converts the given date to absolute R.D. (Rata Die) days.
-// Hours, minutes and seconds are ignored.
-func DateToRD(t time.Time) int64 {
-	year, month, day := t.Date()
-	return ToRD(year, month, day)
-}
-
 // monthOffset helps with a trick we later use to find the absolute number
 // of the current day this year. The idea is that if we are in Jan or Feb,
 // our approximation is exactly accurate. But for later months we need to
@@ -96,7 +118,7 @@ func monthOffset(year int, month time.Month) int64 {
 	if month <= time.February {
 		return 0
 	}
-	if IsLeapYear(year) {
+	if isLeapYear(year) {
 		return -1
 	}
 	return -2
@@ -104,20 +126,43 @@ func monthOffset(year int, month time.Month) int64 {
 
 // ToRD converts the given date to absolute R.D. (Rata Die) days.
 //
-// It panics if the year is 0 (there was no year 0), or if the date falls in
-// the gap between GREG_ADJUSTMENT_BEGIN and GREG_ADJUSTMENT_END, which never
-// occurred.
-func ToRD(year int, month time.Month, day int) int64 {
+// It returns an error matching ErrOutOfRange if the year is outside
+// [MinYear, MaxYear], and one matching ErrInvalidDate if the year is 0
+// (there was no year 0) or the date falls in the gap between 9/2/1752 and
+// 9/14/1752, which never occurred. The month and day are not otherwise
+// checked: a day past the end of its month counts on into the next.
+func ToRD(year int, month time.Month, day int) (RD, error) {
 	if year == 0 {
-		panic("Error: There was no year 0")
+		return 0, &dateError{"there was no year 0", ErrInvalidDate}
 	}
-
+	if err := checkYear(year); err != nil {
+		return 0, err
+	}
 	if year >= gregAdjustmentBeginYear && year <= gregAdjustmentEndYear &&
 		month >= gregAdjustmentBeginMonth && month <= gregAdjustmentEndMonth &&
 		day > gregAdjustmentBeginDay && day < gregAdjustmentEndDay {
-		panic("Error: Date is between GREG_ADJUSTMENT_BEGIN and GREG_ADJUSTMENT_END")
+		return 0, &dateError{"date is between 9/2/1752 and 9/14/1752, which never occurred", ErrInvalidDate}
 	}
+	return toRD(year, month, day)
+}
 
+// MustToRD is like ToRD but panics if the date is out of range or invalid.
+// It is for dates known to be good, such as constants.
+func MustToRD(year int, month time.Month, day int) RD {
+	rd, err := ToRD(year, month, day)
+	if err != nil {
+		panic(err)
+	}
+	return rd
+}
+
+// toRD is ToRD after the year has been checked. The arithmetic is done in
+// int64 and the result checked, so that an absurd day of the month cannot
+// wrap around.
+func toRD(year int, month time.Month, day int) (RD, error) {
+	if !fitsInt32(int(month)) || !fitsInt32(day) {
+		return 0, &dateError{fmt.Sprintf("month %d, day %d is outside any supported date", month, day), ErrOutOfRange}
+	}
 	// Days up to the preceding year. There is no year 0, so positive years
 	// step down by one and negative years are already "off by one".
 	py := int64(year)
@@ -142,7 +187,22 @@ func ToRD(year int, month time.Month, day int) int64 {
 		abs -= 2
 	}
 
-	return abs
+	return fitRD(abs)
+}
+
+// fitsInt32 reports whether n fits in an int32. Months and days that do keep
+// the int64 arithmetic of toRD and prolepticToRD far from overflow.
+func fitsInt32(n int) bool {
+	return n >= math.MinInt32 && n <= math.MaxInt32
+}
+
+// fitRD converts an int64 day number to an RD, refusing one that would wrap.
+// Only a month or day far outside its usual range can produce one.
+func fitRD(abs int64) (RD, error) {
+	if abs < math.MinInt32 || abs > math.MaxInt32 {
+		return 0, &dateError{fmt.Sprintf("R.D. %d does not fit in an RD", abs), ErrOutOfRange}
+	}
+	return RD(abs), nil
 }
 
 // isGregorian reports whether the date falls after the switch from the Julian
@@ -199,9 +259,10 @@ Three Historical Calendars” by E. M. Reingold,  N. Dershowitz, and S. M.
 Clamen, Software--Practice and Experience, Volume 23, Number 4
 (April, 1993), pages 383-404 for an explanation.
 */
-func yearFromFixed(rataDie int64) (int, int64) {
+func yearFromFixed(rataDie RD) (int, int64) {
 	// Subtract 1 because we are counting from Gregorian 12/31/1 BCE (Julian 1/2/1).
-	l0 := rataDie - 1
+	// int64, so that no RD, not even math.MinInt32, can wrap.
+	l0 := int64(rataDie) - 1
 
 	// Number of 100 and 400 year periods, and days into the current period.
 	// The cycle lengths differ between the calendars: the Julian calendar has a
@@ -245,12 +306,15 @@ func yearFromFixed(rataDie int64) (int, int64) {
 }
 
 // FromRD converts from R.D. (Rata Die) number to a Gregorian/Julian date.
-func FromRD(rataDie int64) (int, time.Month, int) {
+//
+// It is defined for every RD, including those whose year is outside
+// [MinYear, MaxYear]; years BCE are negative, with no year 0.
+func FromRD(rataDie RD) (int, time.Month, int) {
 	year, day := yearFromFixed(rataDie) // the year, and the day within that year
 	day++
 
 	// Hoist the leap year test out of the loop; it is the same for every month.
-	leap := IsLeapYear(year)
+	leap := isLeapYear(year)
 
 	month := time.January
 	for ; month <= time.December; month++ {

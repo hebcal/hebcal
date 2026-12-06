@@ -20,8 +20,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/locales"
 )
 
@@ -59,7 +59,7 @@ func (ev mishnaYomiEvent) Render(locale string) string {
 }
 
 func (ev mishnaYomiEvent) Flags() event.Flags {
-	return event.MishnaYomi | event.DailyLearning
+	return event.DailyLearning
 }
 
 func (ev mishnaYomiEvent) Emoji() string {

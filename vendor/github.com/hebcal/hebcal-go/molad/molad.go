@@ -5,7 +5,12 @@
 // com.kosherjava.zmanim.hebrewcalendar.JewishDate
 package molad
 
-import "github.com/hebcal/hdate"
+import (
+	"fmt"
+
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
+)
 
 type Molad struct {
 	Date     hdate.HDate
@@ -51,8 +56,11 @@ func getChalakimSinceMoladTohu(year int, month hdate.HMonth) int64 {
 	return chalakimMoladTohu + (chalakimPerMonth * monthsElapsed)
 }
 
-func moladToAbsDate(chalakim int64) int64 {
-	return (chalakim / chalakimPerDay) + hdate.Epoch - 1
+// moladToAbsDate returns the R.D. of the day on which chalakim falls. The
+// chalakim must stay int64: 765433 parts a month overflow an int32 after
+// about Hebrew year 227. Only the day number becomes a greg.RD.
+func moladToAbsDate(chalakim int64) greg.RD {
+	return greg.RD(chalakim/chalakimPerDay) + hdate.Epoch - 1
 }
 
 // Sets the molad time (hours minutes and chalakim) based on the number of chalakim since the start of the day.
@@ -67,11 +75,14 @@ func (m *Molad) setMoladTime(chalakim int) {
 // New makes an instance of Molad for a given Hebrew year and
 // month.
 //
-// year must be a valid Hebrew year, 1 or later; an earlier year panics, as
-// in github.com/hebcal/hdate.
+// year must be in [hdate.MinYear, hdate.MaxYear]; another year panics, as
+// for hdate.MustNew.
 func New(year int, month hdate.HMonth) Molad {
+	if year < hdate.MinYear || year > hdate.MaxYear {
+		panic(fmt.Sprintf("molad: Hebrew year %d is outside the supported range %d to %d", year, hdate.MinYear, hdate.MaxYear))
+	}
 	chalakim := getChalakimSinceMoladTohu(year, month)
-	hd := hdate.FromRD(moladToAbsDate(chalakim))
+	hd := hdate.MustFromRD(moladToAbsDate(chalakim))
 	conjunctionDay := chalakim / chalakimPerDay
 	conjunctionParts := chalakim - conjunctionDay*chalakimPerDay
 	molad := Molad{}

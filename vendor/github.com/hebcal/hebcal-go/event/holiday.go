@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/hebcal/gematriya"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/locales"
 )
 

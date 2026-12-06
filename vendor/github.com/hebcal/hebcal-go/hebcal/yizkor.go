@@ -17,8 +17,8 @@ package hebcal
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import (
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/locales"
 )
 

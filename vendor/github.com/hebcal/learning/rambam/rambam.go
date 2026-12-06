@@ -26,8 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // rambam1CycleLen is the number of days in the 1-chapter-a-day cycle.
@@ -38,7 +38,7 @@ const rambam3CycleLen = rambam1CycleLen / 3
 
 // Rambam1Start is the R.D. number of the start of the Daily Rambam cycle,
 // Sunday 27 Nisan 5744 (29 April 1984). Both cycles share this start date.
-var Rambam1Start = greg.ToRD(1984, time.April, 29)
+var Rambam1Start = greg.MustToRD(1984, time.April, 29)
 
 // first4verses holds the mitzvot ranges for the first four (introductory)
 // sections of the Mishneh Torah, which cover spans of mitzvot rather than

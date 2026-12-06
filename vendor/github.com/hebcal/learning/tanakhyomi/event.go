@@ -21,8 +21,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/learning/internal/hebrew"
 	"github.com/hebcal/learning/internal/sefaria"
 	"github.com/hebcal/locales"
@@ -175,8 +175,10 @@ func (ev tanakhYomiEvent) Emoji() string {
 // Desc returns the untranslated description, the same as Basename.
 func (ev tanakhYomiEvent) Desc() string { return ev.Basename() }
 
+// Basename returns the book and seder without the verse range, e.g.
+// "Kings Seder 15".
 func (ev tanakhYomiEvent) Basename() string {
-	return ev.Render("en")
+	return ev.Reading.Name + " Seder " + ev.Reading.Blatt
 }
 
 func (ev tanakhYomiEvent) Categories() []string {

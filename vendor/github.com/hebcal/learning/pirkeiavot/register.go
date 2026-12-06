@@ -1,9 +1,9 @@
 package pirkeiavot
 
 import (
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/dailylearning"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Register the Pirkei Avot summer schedule with the dailylearning registry

@@ -21,25 +21,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 
 	"github.com/hebcal/hebcal-go/event"
 	"github.com/hebcal/hebcal-go/zmanim"
 )
-
-// HolidaysOnDate returns the holidays observed on the given Hebrew date, for
-// either the Diaspora (il=false) or Israel (il=true) schedule.
-func HolidaysOnDate(hd hdate.HDate, il bool) []event.HolidayEvent {
-	abs := hd.Abs()
-	yearEvents := HolidaysForYear(hd.Year(), il)
-	var result []event.HolidayEvent
-	for _, ev := range yearEvents {
-		if ev.Date().Abs() == abs {
-			result = append(result, ev)
-		}
-	}
-	return result
-}
 
 // lightCandlesMask matches @hebcal/core: an event that begins a candle-lighting
 // (erev) period.
@@ -100,7 +86,11 @@ func IsAssurBemelacha(currentTime time.Time, loc *zmanim.Location, il bool, useE
 	if sunset.IsZero() {
 		return false, errors.New("could not determine sunset")
 	}
-	hd := hdate.FromTime(currentTime)
+	// time.Time is proleptic Gregorian, so convert without the Julian switch.
+	hd, err := hdate.FromProlepticGregorian(currentTime.Date())
+	if err != nil {
+		return false, err
+	}
 	dow := hd.Weekday()
 	events := HolidaysOnDate(hd, il)
 	// erev Shabbat, Yom Tov or Yom Tov sheni and after shkiah

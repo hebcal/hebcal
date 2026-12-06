@@ -25,7 +25,7 @@ package pirkeiavot
 import (
 	"time"
 
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // New returns the Pirkei Avot chapter(s) studied on the given Shabbat.
@@ -43,21 +43,21 @@ func New(hd hdate.HDate, il bool) ([]int, bool) {
 		return nil, false
 	}
 	hyear := hd.Year()
-	pesach7 := hdate.New(hyear, hdate.Nisan, 21)
+	pesach7 := hdate.MustNew(hyear, hdate.Nisan, 21)
 	if hd.Abs() <= pesach7.Abs() {
 		return nil, false // before Pesach
 	}
 	first := pesach7.After(time.Saturday)
-	weekDiff := ceilDiv(hd.Abs()-first.Abs(), 7)
+	weekDiff := ceilDiv(int(hd.Abs()-first.Abs()), 7)
 
 	// When a holiday falls on Shabbat, Pirkei Avot is not studied; the same
 	// applies to Erev Tish'a B'Av.
 	var holidays []hdate.HDate
 	if !il {
 		// 8th day Pesach and 2nd day Shavuot are observed only in the Diaspora.
-		holidays = append(holidays, pesach7.Next(), hdate.New(hyear, hdate.Sivan, 7))
+		holidays = append(holidays, pesach7.Next(), hdate.MustNew(hyear, hdate.Sivan, 7))
 	}
-	av8 := hdate.New(hyear, hdate.Av, 8)
+	av8 := hdate.MustNew(hyear, hdate.Av, 8)
 	holidays = append(holidays, av8, av8.Next()) // Erev 9 Av and Tish'a B'Av
 
 	for _, day := range holidays {
@@ -76,9 +76,9 @@ func New(hd hdate.HDate, il bool) ([]int, bool) {
 	}
 
 	// The final round doubles up chapters to reach Rosh Hashana.
-	rh := hdate.New(hyear+1, hdate.Tishrei, 1)
-	last := rh.Before(time.Saturday)
-	weeksRemain := ceilDiv(last.Abs()-hd.Abs(), 7)
+	// the last Shabbat before Rosh Hashana (29 Elul is the year's last day)
+	last := hdate.MustNew(hyear, hdate.Elul, 29).OnOrBefore(time.Saturday)
+	weeksRemain := ceilDiv(int(last.Abs()-hd.Abs()), 7)
 	switch weeksRemain {
 	case 0:
 		return []int{5, 6}, true
@@ -96,7 +96,7 @@ func New(hd hdate.HDate, il bool) ([]int, bool) {
 }
 
 // ceilDiv returns ceil(a/b) for b > 0, matching JavaScript Math.ceil.
-func ceilDiv(a, b int64) int64 {
+func ceilDiv(a, b int) int {
 	if a >= 0 {
 		return (a + b - 1) / b
 	}

@@ -18,6 +18,7 @@ package greg
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import (
+	"fmt"
 	"time"
 )
 
@@ -51,7 +52,23 @@ func prolepticMonthOffset(year int, month time.Month) int64 {
 
 // ProlepticToRD converts a Gregorian date to absolute R.D. (Rata Die) days
 // using the Proleptic Gregorian calendar.
-func ProlepticToRD(year int, month time.Month, day int) int64 {
+//
+// It uses astronomical year numbering, in which year 0 is 1 BCE. It returns
+// an error matching ErrOutOfRange if the year is outside [MinYear, MaxYear].
+// The month and day are not otherwise checked.
+func ProlepticToRD(year int, month time.Month, day int) (RD, error) {
+	if err := checkYear(year); err != nil {
+		return 0, err
+	}
+	if !fitsInt32(int(month)) || !fitsInt32(day) {
+		return 0, &dateError{fmt.Sprintf("month %d, day %d is outside any supported date", month, day), ErrOutOfRange}
+	}
+	return fitRD(prolepticToRD(year, month, day))
+}
+
+// prolepticToRD is the arithmetic of ProlepticToRD, for a year already
+// checked or one computed from an RD.
+func prolepticToRD(year int, month time.Month, day int) int64 {
 	py := int64(year - 1)
 	return 365*py +
 		quotient(py, 4) -
@@ -79,21 +96,24 @@ func prolepticYearFromFixed(rataDie int64) int {
 
 /*
 ProlepticFromRD converts from R.D. (Rata Die) number to a Gregorian date
-using the Proleptic Gregorian calendar.
+using the Proleptic Gregorian calendar. It is defined for every RD,
+including those whose year is outside [MinYear, MaxYear].
 
 See the footnote on page 384 of “Calendrical Calculations, Part II:
 Three Historical Calendars” by E. M. Reingold,  N. Dershowitz, and S. M.
 Clamen, Software--Practice and Experience, Volume 23, Number 4
 (April, 1993), pages 383-404 for an explanation.
 */
-func ProlepticFromRD(rataDie int64) (int, time.Month, int) {
+func ProlepticFromRD(rd RD) (int, time.Month, int) {
+	// int64, so that no RD can wrap in the arithmetic below.
+	rataDie := int64(rd)
 	year := prolepticYearFromFixed(rataDie)
 
-	jan1 := ProlepticToRD(year, time.January, 1)
+	jan1 := prolepticToRD(year, time.January, 1)
 
 	var correction int64
 	switch {
-	case rataDie < ProlepticToRD(year, time.March, 1):
+	case rataDie < prolepticToRD(year, time.March, 1):
 		correction = 0
 	case prolepticIsLeapYear(year):
 		correction = 1
@@ -103,6 +123,6 @@ func ProlepticFromRD(rataDie int64) (int, time.Month, int) {
 
 	priorDays := rataDie - jan1
 	month := quotient(12*(priorDays+correction)+373, 367) // trick to find month
-	day := rataDie - ProlepticToRD(year, time.Month(month), 1) + 1
+	day := rataDie - prolepticToRD(year, time.Month(month), 1) + 1
 	return year, time.Month(month), int(day)
 }

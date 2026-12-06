@@ -1,9 +1,9 @@
 package tanakhyomi
 
 import (
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/dailylearning"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Register the Tanakh Yomi schedule with the dailylearning registry under
@@ -15,5 +15,5 @@ func init() {
 			return nil
 		}
 		return NewTanakhYomiEvent(hd, reading)
-	}, hdate.FromRD(TanakhYomiStart))
+	}, hdate.MustFromRD(TanakhYomiStart))
 }

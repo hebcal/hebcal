@@ -24,8 +24,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hebcal/greg"
-	"github.com/hebcal/hdate"
+	"github.com/hebcal/hebcal-go/greg"
+	"github.com/hebcal/hebcal-go/hdate"
 	"github.com/hebcal/learning/dafyomi"
 )
 
@@ -75,7 +75,7 @@ var shas = []dafyomi.Daf{
 
 // NachYomiStart is the R.D. number of the start of the
 // Nach Yomi cycle, corresponding to 1 November 2007.
-var NachYomiStart = greg.ToRD(2007, time.November, 1)
+var NachYomiStart = greg.MustToRD(2007, time.November, 1)
 
 const numChapters = 742
 

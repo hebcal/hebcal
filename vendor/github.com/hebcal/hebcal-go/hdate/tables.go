@@ -17,6 +17,8 @@ package hdate
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import "github.com/hebcal/hebcal-go/greg"
+
 // The length of a Hebrew year determines everything else about its shape:
 // whether it is a leap year, whether Cheshvan is long, and whether Kislev is
 // short. There are only six possible lengths, so the month lengths and the
@@ -148,7 +150,7 @@ func daysInMonth(t int, m HMonth) int {
 
 // monthOffset returns the number of days from Tishrei 1 to the first of month
 // m in a year of type t.
-func monthOffset(t int, m HMonth) int64 {
+func monthOffset(t int, m HMonth) greg.RD {
 	if m < 0 || m > Adar2+1 {
 		// Out of the tabulated range. Nothing in this package produces such a
 		// month; fall back to summing so that ToRD stays total for any input.
@@ -169,7 +171,7 @@ func monthOffset(t int, m HMonth) int64 {
 				offset += daysInMonth(t, x)
 			}
 		}
-		return int64(offset)
+		return greg.RD(offset)
 	}
-	return int64(monthOffsetTab[t][m])
+	return greg.RD(monthOffsetTab[t][m])
 }

@@ -1,3 +1,6 @@
+Changes in 5.19.0
+* Reduce memory usage
+
 Changes in 5.18.0
 * Typographic apostrophes (“Sh’vat”, “CH’’M”), am/pm on times, and some event ordering changes
 

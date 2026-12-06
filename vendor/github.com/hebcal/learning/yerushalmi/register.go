@@ -1,9 +1,9 @@
 package yerushalmi
 
 import (
-	"github.com/hebcal/hdate"
 	"github.com/hebcal/hebcal-go/dailylearning"
 	"github.com/hebcal/hebcal-go/event"
+	"github.com/hebcal/hebcal-go/hdate"
 )
 
 // Register the two Yerushalmi Yomi (Jerusalem Talmud) schedules with the
@@ -17,7 +17,7 @@ func init() {
 			return nil
 		}
 		return NewYerushalmiYomiEvent(hd, daf, Vilna)
-	}, hdate.FromRD(VilnaStartRD))
+	}, hdate.MustFromRD(VilnaStartRD))
 
 	dailylearning.AddCalendarFrom("yerushalmi-schottenstein", func(hd hdate.HDate, il bool) event.CalEvent {
 		daf, err := New(hd, Schottenstein)
@@ -25,5 +25,5 @@ func init() {
 			return nil
 		}
 		return NewYerushalmiYomiEvent(hd, daf, Schottenstein)
-	}, hdate.FromRD(SchottensteinStartRD))
+	}, hdate.MustFromRD(SchottensteinStartRD))
 }
