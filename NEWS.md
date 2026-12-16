@@ -1,3 +1,6 @@
+Changes in 5.20.0
+* Update to github.com/hebcal/hebcal-go@v0.81.0
+
 Changes in 5.19.0
 * Reduce memory usage
 

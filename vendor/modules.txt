@@ -4,7 +4,7 @@ github.com/dustin/go-humanize
 # github.com/hebcal/gematriya v1.1.0
 ## explicit; go 1.18
 github.com/hebcal/gematriya
-# github.com/hebcal/hebcal-go v0.80.0
+# github.com/hebcal/hebcal-go v0.81.0
 ## explicit; go 1.18
 github.com/hebcal/hebcal-go/dailylearning
 github.com/hebcal/hebcal-go/event

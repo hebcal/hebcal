@@ -20,7 +20,6 @@ package greg
 import (
 	"errors"
 	"fmt"
-	"math"
 	"time"
 )
 
@@ -38,8 +37,9 @@ const (
 var (
 	// ErrOutOfRange: the year is outside [MinYear, MaxYear].
 	ErrOutOfRange = errors.New("date out of supported range")
-	// ErrInvalidDate: a date that never existed, year 0 or a day between
-	// 9/2/1752 and 9/14/1752 in ToRD.
+	// ErrInvalidDate: a date that never existed: a month outside 1-12, a
+	// day outside its month, year 0 in ToRD, or a day between 9/2/1752 and
+	// 9/14/1752 in ToRD.
 	ErrInvalidDate = errors.New("invalid date")
 )
 
@@ -56,6 +56,18 @@ func (e *dateError) Unwrap() error { return e.kind }
 func checkYear(year int) error {
 	if year < MinYear || year > MaxYear {
 		return &dateError{fmt.Sprintf("year %d is outside the supported range %d to %d", year, MinYear, MaxYear), ErrOutOfRange}
+	}
+	return nil
+}
+
+// checkMonthDay reports a month outside 1-12, or a day outside 1 to the
+// length of that month given by daysIn, as ErrInvalidDate.
+func checkMonthDay(year int, month time.Month, day int, daysIn func(time.Month, int) int) error {
+	if month < time.January || month > time.December {
+		return &dateError{fmt.Sprintf("invalid Gregorian month %d", month), ErrInvalidDate}
+	}
+	if day < 1 || day > daysIn(month, year) {
+		return &dateError{fmt.Sprintf("invalid Gregorian day %d for %d/%d", day, month, year), ErrInvalidDate}
 	}
 	return nil
 }
@@ -127,10 +139,11 @@ func monthOffset(year int, month time.Month) int64 {
 // ToRD converts the given date to absolute R.D. (Rata Die) days.
 //
 // It returns an error matching ErrOutOfRange if the year is outside
-// [MinYear, MaxYear], and one matching ErrInvalidDate if the year is 0
+// [MinYear, MaxYear], and one matching ErrInvalidDate if the month is not
+// in 1-12, the day is not in its month (as DaysIn counts it), the year is 0
 // (there was no year 0) or the date falls in the gap between 9/2/1752 and
-// 9/14/1752, which never occurred. The month and day are not otherwise
-// checked: a day past the end of its month counts on into the next.
+// 9/14/1752, which never occurred. A day past the end of its month is an
+// error, not a day of the next month.
 func ToRD(year int, month time.Month, day int) (RD, error) {
 	if year == 0 {
 		return 0, &dateError{"there was no year 0", ErrInvalidDate}
@@ -138,12 +151,15 @@ func ToRD(year int, month time.Month, day int) (RD, error) {
 	if err := checkYear(year); err != nil {
 		return 0, err
 	}
+	if err := checkMonthDay(year, month, day, DaysIn); err != nil {
+		return 0, err
+	}
 	if year >= gregAdjustmentBeginYear && year <= gregAdjustmentEndYear &&
 		month >= gregAdjustmentBeginMonth && month <= gregAdjustmentEndMonth &&
 		day > gregAdjustmentBeginDay && day < gregAdjustmentEndDay {
 		return 0, &dateError{"date is between 9/2/1752 and 9/14/1752, which never occurred", ErrInvalidDate}
 	}
-	return toRD(year, month, day)
+	return toRD(year, month, day), nil
 }
 
 // MustToRD is like ToRD but panics if the date is out of range or invalid.
@@ -156,13 +172,9 @@ func MustToRD(year int, month time.Month, day int) RD {
 	return rd
 }
 
-// toRD is ToRD after the year has been checked. The arithmetic is done in
-// int64 and the result checked, so that an absurd day of the month cannot
-// wrap around.
-func toRD(year int, month time.Month, day int) (RD, error) {
-	if !fitsInt32(int(month)) || !fitsInt32(day) {
-		return 0, &dateError{fmt.Sprintf("month %d, day %d is outside any supported date", month, day), ErrOutOfRange}
-	}
+// toRD is ToRD after the date has been checked. Every date in [MinYear,
+// MaxYear] gives an R.D. well inside an RD.
+func toRD(year int, month time.Month, day int) RD {
 	// Days up to the preceding year. There is no year 0, so positive years
 	// step down by one and negative years are already "off by one".
 	py := int64(year)
@@ -187,22 +199,7 @@ func toRD(year int, month time.Month, day int) (RD, error) {
 		abs -= 2
 	}
 
-	return fitRD(abs)
-}
-
-// fitsInt32 reports whether n fits in an int32. Months and days that do keep
-// the int64 arithmetic of toRD and prolepticToRD far from overflow.
-func fitsInt32(n int) bool {
-	return n >= math.MinInt32 && n <= math.MaxInt32
-}
-
-// fitRD converts an int64 day number to an RD, refusing one that would wrap.
-// Only a month or day far outside its usual range can produce one.
-func fitRD(abs int64) (RD, error) {
-	if abs < math.MinInt32 || abs > math.MaxInt32 {
-		return 0, &dateError{fmt.Sprintf("R.D. %d does not fit in an RD", abs), ErrOutOfRange}
-	}
-	return RD(abs), nil
+	return RD(abs)
 }
 
 // isGregorian reports whether the date falls after the switch from the Julian

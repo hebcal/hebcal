@@ -18,7 +18,6 @@ package greg
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import (
-	"fmt"
 	"time"
 )
 
@@ -39,6 +38,14 @@ func prolepticIsLeapYear(year int) bool {
 	return false
 }
 
+// prolepticDaysIn is DaysIn on the Proleptic Gregorian calendar.
+func prolepticDaysIn(m time.Month, year int) int {
+	if m == time.February && prolepticIsLeapYear(year) {
+		return 29
+	}
+	return monthLen[m]
+}
+
 // prolepticMonthOffset is the Proleptic Gregorian counterpart of monthOffset.
 func prolepticMonthOffset(year int, month time.Month) int64 {
 	if month <= time.February {
@@ -54,16 +61,19 @@ func prolepticMonthOffset(year int, month time.Month) int64 {
 // using the Proleptic Gregorian calendar.
 //
 // It uses astronomical year numbering, in which year 0 is 1 BCE. It returns
-// an error matching ErrOutOfRange if the year is outside [MinYear, MaxYear].
-// The month and day are not otherwise checked.
+// an error matching ErrOutOfRange if the year is outside [MinYear, MaxYear],
+// and one matching ErrInvalidDate if the month is not in 1-12 or the day is
+// not in its month. A day past the end of its month is an error, not a day
+// of the next month.
 func ProlepticToRD(year int, month time.Month, day int) (RD, error) {
 	if err := checkYear(year); err != nil {
 		return 0, err
 	}
-	if !fitsInt32(int(month)) || !fitsInt32(day) {
-		return 0, &dateError{fmt.Sprintf("month %d, day %d is outside any supported date", month, day), ErrOutOfRange}
+	if err := checkMonthDay(year, month, day, prolepticDaysIn); err != nil {
+		return 0, err
 	}
-	return fitRD(prolepticToRD(year, month, day))
+	// Every date in [MinYear, MaxYear] gives an R.D. well inside an RD.
+	return RD(prolepticToRD(year, month, day)), nil
 }
 
 // prolepticToRD is the arithmetic of ProlepticToRD, for a year already

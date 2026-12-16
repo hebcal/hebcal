@@ -185,9 +185,6 @@ func rdError(rataDie greg.RD) error {
 // TestMaxRD checks it.
 const maxRD greg.RD = 10594613
 
-// Avg year length in the cycle (19 solar years with 235 lunar months)
-const avgHebrewYearDays float64 = 365.24682220597794
-
 // IsLeapYear returns true if Hebrew year is a leap year.
 func IsLeapYear(year int) bool {
 	return (1+year*7)%19 < 7
@@ -204,28 +201,41 @@ func MonthsInYear(year int) int {
 
 // DaysInYear computes the number of days in the Hebrew year.
 //
-// The year can be 353, 354, 355, 383, 384 or 385 days long.
+// The year can be 353, 354, 355, 383, 384 or 385 days long. A year before
+// MinYear does not exist and has 0 days. A year after MaxYear still gets its
+// length.
 func DaysInYear(year int) int {
-	if year < MinYear || year > MaxYear {
-		// Outside the range of newYear's RD; the int64 arithmetic of
-		// elapsedDays0 still has the answer.
-		return int(elapsedDays0(year+1) - elapsedDays0(year))
+	if year < MinYear {
+		return 0
+	}
+	if year > MaxYear {
+		// Past the years newYear serves. The calendar repeats every
+		// cycleYears years, so take the year's twin in the first cycle,
+		// which elapsedDays serves.
+		year = (year-1)%cycleYears + 1
+		return int(elapsedDays(year+1) - elapsedDays(year))
 	}
 	return int(newYear(year+1) - newYear(year))
 }
 
 // LongCheshvan returns true if Cheshvan is long (30 days) in Hebrew year.
+// It returns false for a year before MinYear.
 func LongCheshvan(year int) bool {
 	return DaysInYear(year)%10 == 5
 }
 
 // ShortKislev returns true if Kislev is short (29 days) in Hebrew year.
+// It returns false for a year before MinYear.
 func ShortKislev(year int) bool {
 	return DaysInYear(year)%10 == 3
 }
 
 // DaysInMonth returns the number of days in Hebrew month in a given year (29 or 30).
+// It returns 0 for a year before MinYear.
 func DaysInMonth(month HMonth, year int) int {
+	if year < MinYear {
+		return 0
+	}
 	return daysInMonth(yearType(DaysInYear(year)), month)
 }
 
@@ -254,7 +264,7 @@ const (
 var edCache [edCacheMax - edCacheMin + 1]greg.RD
 
 // newYear returns the R.D. of 1 Tishrei of the Hebrew year, which must be
-// in [MinYear, MaxYear+1].
+// in [0, MaxYear+1]. Year 0 is before Epoch, for fromRD's estimate.
 func newYear(year int) greg.RD {
 	if year >= edCacheMin && year <= edCacheMax {
 		// greg.RD's underlying type is int32, so the pointer converts.
@@ -262,47 +272,11 @@ func newYear(year int) greg.RD {
 		if n := atomic.LoadInt32(slot); n != 0 {
 			return greg.RD(n)
 		}
-		v := Epoch + greg.RD(elapsedDays0(year))
+		v := Epoch + elapsedDays(year)
 		atomic.StoreInt32(slot, int32(v))
 		return v
 	}
-	return Epoch + greg.RD(elapsedDays0(year))
-}
-
-// elapsedDays0 returns the number of days from the sunday prior to the start
-// of the Hebrew calendar to the mean conjunction of Tishrei in Hebrew year.
-//
-// It works in int64 for DaysInYear, which accepts any year. For the years
-// newYear accepts, the largest intermediate (29*mElapsed) is about 4.9M.
-func elapsedDays0(year int) int64 {
-	prevYear := int64(year) - 1
-	mElapsed := 235*(prevYear/19) + // Months in complete 19 year lunar (Metonic) cycles so far
-		12*(prevYear%19) + // Regular months in this cycle
-		(((prevYear%19)*7 + 1) / 19) // Leap months this cycle
-
-	pElapsed := 204 + 793*(mElapsed%1080)
-
-	hElapsed := 5 +
-		12*mElapsed +
-		793*(mElapsed/1080) +
-		(pElapsed / 1080)
-
-	parts := (pElapsed % 1080) + 1080*(hElapsed%24)
-
-	day := 1 + 29*mElapsed + (hElapsed / 24)
-
-	altDay := day
-
-	if (parts >= 19440) ||
-		(((day % 7) == 2) && (parts >= 9924) && !IsLeapYear(year)) ||
-		(((day % 7) == 1) && (parts >= 16789) && IsLeapYear(int(prevYear))) {
-		altDay = day + 1
-	}
-
-	if altDay%7 == 0 || altDay%7 == 3 || altDay%7 == 5 {
-		return altDay + 1
-	}
-	return altDay
+	return Epoch + elapsedDays(year)
 }
 
 // ToRD converts Hebrew date to R.D. (Rata Die) fixed days.
@@ -403,23 +377,19 @@ func MustFromRD(rataDie greg.RD) HDate {
 
 // fromRD is FromRD for an rataDie already checked to be in range.
 func fromRD(rataDie greg.RD) HDate {
-	// Estimate the year from the mean year length, then correct. The estimate
-	// is off by at most a year or so, and rataDie > Epoch guarantees that year
-	// 1 always starts on or before rataDie, so the search cannot run away.
-	year := int(float64(rataDie-Epoch) / avgHebrewYearDays)
-	if year > MaxYear {
-		year = MaxYear
-	}
-	if year < 1 {
-		year = 1
-	}
-	for year > 1 && newYear(year) > rataDie {
-		year--
-	}
-	for newYear(year+1) <= rataDie {
+	// The estimate is the year or the year before, and the start of the
+	// next year tells which. It undershoots only in the first 59 days of a
+	// year, Tishrei and the first 29 days of Cheshvan, which are the same
+	// in every type of year, so the length of the estimated year serves
+	// as the type even when the date is in the next one.
+	year := estimateYear(rataDie)
+	rh := newYear(year)
+	next := newYear(year + 1)
+	t := yearType(int(next - rh))
+	if rataDie >= next {
 		year++
+		rh = next
 	}
-	rh, t := yearInfo(year)
 	dayOfYear := int(rataDie - rh) // 0-based
 	month := monthByDayOfYear[t][dayOfYear]
 	day := dayOfYear - int(monthOffsetTab[t][month]) + 1
@@ -430,7 +400,8 @@ func fromRD(rataDie greg.RD) HDate {
 // the Julian calendar before 9/14/1752 as greg.ToRD does.
 //
 // It returns greg.ToRD's error for a year outside [greg.MinYear,
-// greg.MaxYear] or a date that never occurred, and one matching
+// greg.MaxYear] (ErrOutOfRange) or a date that never occurred, such as
+// a day past the end of its month (ErrInvalidDate), and one matching
 // ErrOutOfRange for a date before 1 Tishrei of Hebrew year 1.
 func FromGregorian(year int, month time.Month, day int) (HDate, error) {
 	rataDie, err := greg.ToRD(year, month, day)
