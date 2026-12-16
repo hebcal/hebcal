@@ -1,4 +1,5 @@
 Changes in 5.20.0
+* Improve performance by switching to Howard Joffe's newly published Hebrew date conversion algorithm
 * Update to github.com/hebcal/hebcal-go@v0.81.0
 
 Changes in 5.19.0
