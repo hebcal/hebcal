@@ -98,7 +98,11 @@ func (m *MeeusCalculator) GetUTCSunset(date time.Time, geoLocation *GeoLocation,
 func (m *MeeusCalculator) getUTCSunRiseSet(date time.Time, geoLocation *GeoLocation, zenith float64, adjustForElevation bool, event solarEvent) float64 {
 	elevation := 0.0
 	if adjustForElevation {
-		elevation = geoLocation.Elevation
+		if event == solarEventSunrise {
+			elevation = geoLocation.GetSunriseElevation()
+		} else {
+			elevation = geoLocation.GetSunsetElevation()
+		}
 	}
 	adjustedZenith := m.AdjustZenith(zenith, elevation, date)
 	riseSet := m.getSunRiseSetUTC(date, geoLocation.Latitude, -geoLocation.Longitude, adjustedZenith, event)
@@ -156,6 +160,22 @@ func (m *MeeusCalculator) getSunRiseSetUTC(date time.Time, latitude, longitude, 
 	equationOfTime := m.getEquationOfTime(tnoon)
 	solarDeclination := m.getSunDeclination(tnoon)
 	hourAngle := meeusSunHourAngle(latitude, solarDeclination, zenith, event)
+	if math.IsNaN(hourAngle) {
+		// Using the sun's declination at noon, the sun never reaches this zenith
+		// today. But the declination changes during the day (by up to about 0.2° in
+		// 12 hours), so the sun may still just reach it around midnight, when it is
+		// at its lowest. Before reporting that there is no event, try again with the
+		// declination and equation of time at that solar midnight: the one before
+		// sunrise, or the one after sunset.
+		midnight := noonmin + 720
+		if event == solarEventSunrise {
+			midnight = noonmin - 720
+		}
+		tmidnight := m.getJulianCenturiesFromJulianDay(julianDay + midnight/1440.0)
+		equationOfTime = m.getEquationOfTime(tmidnight)
+		solarDeclination = m.getSunDeclination(tmidnight)
+		hourAngle = meeusSunHourAngle(latitude, solarDeclination, zenith, event)
+	}
 	delta := longitude - toDegrees(hourAngle)
 	timeUTC := 720 + (4 * delta) - equationOfTime
 

@@ -77,6 +77,20 @@ appropriate zenith directly, for example `96.0` for civil twilight (6° below th
 horizon) or `108.0` for astronomical twilight (18° below the horizon). No
 refraction or radius adjustment is applied for non-90° zeniths.
 
+### Elevation and horizon
+
+When the last argument of a rise/set method is `true`, sunrise and sunset are
+adjusted for `GeoLocation.Elevation`, assuming a sea-level horizon. If the
+horizon is higher than that, set it separately for each direction and the
+observer's height above that horizon is used instead:
+
+```go
+// 754 m above sea level, looking at a 1000 m horizon at sunrise and 0 m at sunset
+geo, err := noaa.NewGeoLocationWithHorizon("Jerusalem", 31.76904, 35.21633, 754, 1000, 0, tz)
+```
+
+A horizon higher than the observer gives the sea-level time.
+
 ### Configuration
 
 `NOAACalculator` and `MeeusCalculator` share the configuration accessors of the

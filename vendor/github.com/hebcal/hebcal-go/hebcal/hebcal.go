@@ -136,8 +136,6 @@ func HebrewCalendar(options *Options) ([]event.CalEvent, error) {
 		currentYear  = -1
 		holidaysYear *holidayYear
 		sedraYear    sedra.Sedra
-		beginOmer    greg.RD
-		endOmer      greg.RD
 		userEvents   []event.UserEvent
 		klMonthKey   = -1
 		klEv         KiddushLevanaEvent
@@ -153,10 +151,6 @@ func HebrewCalendar(options *Options) ([]event.CalEvent, error) {
 			holidaysYear = holidaysForYear(hyear, il)
 			if opts.Sedrot || opts.DailySedra {
 				sedraYear = sedra.New(hyear, il)
-			}
-			if opts.Omer {
-				beginOmer = hdate.MustToRD(hyear, hdate.Nisan, 16)
-				endOmer = hdate.MustToRD(hyear, hdate.Sivan, 5)
 			}
 			numUserEvents := len(opts.Yahrzeits) + len(opts.UserEvents)
 			if numUserEvents != 0 {
@@ -219,10 +213,10 @@ func HebrewCalendar(options *Options) ([]event.CalEvent, error) {
 		}
 		numDailyLearning := 0
 		if !opts.WeeklyAbbreviated || dow == firstWeekday {
-			if opts.Omer && abs >= beginOmer && abs <= endOmer {
-				omerDay := int(abs - beginOmer + 1)
-				// omerDay is between 1 and 49 by the bounds just tested
-				events = append(events, omer.MustNewOmerEvent(hd, omerDay))
+			if opts.Omer {
+				if omerDay := omer.Day(hd); omerDay != 0 {
+					events = append(events, omer.MustNewOmerEvent(hd, omerDay))
+				}
 			}
 			// Daily learning schedules (Daf Yomi, Mishna Yomi, Yerushalmi
 			// Yomi) are supplied by schedule providers that register
@@ -456,7 +450,15 @@ func getStartAndEnd(opts *Options) (greg.RD, greg.RD, error) {
 		return 0, 0, gregorianRangeError(year, err)
 	}
 	if opts.Month != 0 {
-		return startAbs, startAbs + greg.RD(greg.DaysIn(opts.Month, year)) - 1, nil
+		// The last day comes from toRD rather than from a month length, which
+		// differs between the two calendars (February 1700) and overcounts
+		// September 1752, with its eleven missing days.
+		if opts.Month == time.December {
+			endAbs, err := toRD(year, time.December, 31)
+			return startAbs, endAbs, err
+		}
+		nextMonth, err := toRD(year, opts.Month+1, 1)
+		return startAbs, nextMonth - 1, err
 	}
 	lastYear := year + numYears - 1
 	// historical Gregorian calendar has no year 0; 1 BC (-1) is

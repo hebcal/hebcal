@@ -54,15 +54,15 @@ type Calculator interface {
 
 	// GetUTCSunrise calculates UTC sunrise as well as any time based on an angle
 	// above or below sunrise. The zenith is the angle below the vertical zenith
-	// of 90°. When adjustForElevation is true the location's elevation is taken
-	// into account. The result is the UTC time of sunrise in 24-hour format
+	// of 90°. When adjustForElevation is true the location's height above the
+	// horizon is taken into account (see [GeoLocation.GetSunriseElevation]). The result is the UTC time of sunrise in 24-hour format
 	// (5:45:00 AM returns 5.75). math.NaN is returned if the event does not
 	// occur (expected near the poles).
 	GetUTCSunrise(date time.Time, geoLocation *GeoLocation, zenith float64, adjustForElevation bool) float64
 
 	// GetUTCSunset calculates UTC sunset as well as any time based on an angle
 	// above or below sunset. See GetUTCSunrise for the parameter and return
-	// semantics.
+	// semantics; the elevation used is [GeoLocation.GetSunsetElevation].
 	GetUTCSunset(date time.Time, geoLocation *GeoLocation, zenith float64, adjustForElevation bool) float64
 
 	// GetUTCNoon returns the UTC of solar noon for the given day at the given

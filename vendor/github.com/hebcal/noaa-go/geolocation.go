@@ -57,6 +57,22 @@ type GeoLocation struct {
 
 	// TimeZone is the time zone for the location.
 	TimeZone *time.Location
+
+	// HorizonElevationAtSunrise is the elevation in Meters above sea level of the
+	// horizon at the point where the sun rises that day. This point is not simply
+	// due east and shifts through the year as the sunrise azimuth changes with the
+	// season. It defaults to 0 (sea level) and must not be negative. Sunrise is
+	// calculated with the observer's height above this horizon; see
+	// GetSunriseElevation.
+	HorizonElevationAtSunrise float64
+
+	// HorizonElevationAtSunset is the elevation in Meters above sea level of the
+	// horizon at the point where the sun sets that day. This point is not simply
+	// due west and shifts through the year as the sunset azimuth changes with the
+	// season. It defaults to 0 (sea level) and must not be negative. Sunset is
+	// calculated with the observer's height above this horizon; see
+	// GetSunsetElevation.
+	HorizonElevationAtSunset float64
 }
 
 // NewGeoLocation creates a GeoLocation with the given parameters, validating the
@@ -83,6 +99,52 @@ func NewGeoLocation(name string, latitude, longitude, elevation float64, timeZon
 		Elevation: elevation,
 		TimeZone:  timeZone,
 	}, nil
+}
+
+// NewGeoLocationWithHorizon creates a GeoLocation whose horizon at sunrise or
+// sunset is not at sea level. horizonElevationAtSunrise and
+// horizonElevationAtSunset are the elevations, in Meters above sea level, of the
+// horizon at the points where the sun rises and sets that day; they must not be
+// negative. See [NewGeoLocation] for the other parameters.
+func NewGeoLocationWithHorizon(name string, latitude, longitude, elevation, horizonElevationAtSunrise, horizonElevationAtSunset float64, timeZone *time.Location) (*GeoLocation, error) {
+	g, err := NewGeoLocation(name, latitude, longitude, elevation, timeZone)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateHorizonElevation("horizonElevationAtSunrise", horizonElevationAtSunrise); err != nil {
+		return nil, err
+	}
+	if err := validateHorizonElevation("horizonElevationAtSunset", horizonElevationAtSunset); err != nil {
+		return nil, err
+	}
+	g.HorizonElevationAtSunrise = horizonElevationAtSunrise
+	g.HorizonElevationAtSunset = horizonElevationAtSunset
+	return g, nil
+}
+
+func validateHorizonElevation(field string, elevation float64) error {
+	if elevation < 0 || math.IsNaN(elevation) || math.IsInf(elevation, 0) {
+		return &InvalidValueError{Field: field, Message: "horizon elevation cannot be negative, NaN or infinite"}
+	}
+	return nil
+}
+
+// GetSunriseElevation returns the height in Meters of the observer above the
+// sunrise horizon (HorizonElevationAtSunrise). It is never negative: a horizon
+// higher than the observer returns 0, since halachically land blocking the sun
+// does not delay sunrise. With the default sea-level horizon this is the same as
+// Elevation.
+func (g *GeoLocation) GetSunriseElevation() float64 {
+	return math.Max(g.Elevation-g.HorizonElevationAtSunrise, 0)
+}
+
+// GetSunsetElevation returns the height in Meters of the observer above the
+// sunset horizon (HorizonElevationAtSunset). It is never negative: a horizon
+// higher than the observer returns 0, since halachically land blocking the sun
+// does not make sunset earlier. With the default sea-level horizon this is the
+// same as Elevation.
+func (g *GeoLocation) GetSunsetElevation() float64 {
+	return math.Max(g.Elevation-g.HorizonElevationAtSunset, 0)
 }
 
 // NewGeoLocationGreenwich returns the default GeoLocation: the Prime Meridian at
@@ -263,6 +325,7 @@ func (g *GeoLocation) String() string {
 	if g.TimeZone != nil {
 		tz = g.TimeZone.String()
 	}
-	return fmt.Sprintf("Location Name:\t\t\t%s\nLatitude:\t\t\t%v°\nLongitude:\t\t\t%v°\nElevation:\t\t\t%v Meters\nTimezone ID:\t\t\t%s",
-		g.Name, g.Latitude, g.Longitude, g.Elevation, tz)
+	return fmt.Sprintf("Location Name:\t\t\t%s\nLatitude:\t\t\t%v°\nLongitude:\t\t\t%v°\nElevation:\t\t\t%v Meters\nHorizon Elevation At Sunrise:\t%v Meters\nHorizon Elevation At Sunset:\t%v Meters\nTimezone ID:\t\t\t%s",
+		g.Name, g.Latitude, g.Longitude, g.Elevation,
+		g.HorizonElevationAtSunrise, g.HorizonElevationAtSunset, tz)
 }

@@ -63,7 +63,11 @@ func (n *NOAACalculator) GetUTCSunset(date time.Time, geoLocation *GeoLocation, 
 func (n *NOAACalculator) getUTCSunRiseSet(date time.Time, geoLocation *GeoLocation, zenith float64, adjustForElevation bool, event solarEvent) float64 {
 	elevation := 0.0
 	if adjustForElevation {
-		elevation = geoLocation.Elevation
+		if event == solarEventSunrise {
+			elevation = geoLocation.GetSunriseElevation()
+		} else {
+			elevation = geoLocation.GetSunsetElevation()
+		}
 	}
 	adjustedZenith := n.AdjustZenith(zenith, elevation, date)
 	riseSet := getSunRiseSetUTC(date, geoLocation.Latitude, -geoLocation.Longitude, adjustedZenith, event)
@@ -330,6 +334,22 @@ func getSunRiseSetUTC(date time.Time, latitude, longitude, zenith float64, event
 	equationOfTime := getEquationOfTime(tnoon)
 	solarDeclination := getSunDeclination(tnoon)
 	hourAngle := getSunHourAngle(latitude, solarDeclination, zenith, event)
+	if math.IsNaN(hourAngle) {
+		// Using the sun's declination at noon, the sun never reaches this zenith
+		// today. But the declination changes during the day (by up to about 0.2° in
+		// 12 hours), so the sun may still just reach it around midnight, when it is
+		// at its lowest. Before reporting that there is no event, try again with the
+		// declination and equation of time at that solar midnight: the one before
+		// sunrise, or the one after sunset.
+		midnight := noonmin + 720
+		if event == solarEventSunrise {
+			midnight = noonmin - 720
+		}
+		tmidnight := JulianCenturiesFromJulianDay(julianDay + midnight/1440.0)
+		equationOfTime = getEquationOfTime(tmidnight)
+		solarDeclination = getSunDeclination(tmidnight)
+		hourAngle = getSunHourAngle(latitude, solarDeclination, zenith, event)
+	}
 	delta := longitude - toDegrees(hourAngle)
 	timeDiff := 4 * delta
 	timeUTC := 720 + timeDiff - equationOfTime

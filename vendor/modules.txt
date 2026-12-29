@@ -4,7 +4,7 @@ github.com/dustin/go-humanize
 # github.com/hebcal/gematriya v1.1.0
 ## explicit; go 1.18
 github.com/hebcal/gematriya
-# github.com/hebcal/hebcal-go v0.81.0
+# github.com/hebcal/hebcal-go v0.82.1
 ## explicit; go 1.18
 github.com/hebcal/hebcal-go/dailylearning
 github.com/hebcal/hebcal-go/event
@@ -34,7 +34,7 @@ github.com/hebcal/learning/yerushalmi
 # github.com/hebcal/locales v1.2.1
 ## explicit; go 1.18
 github.com/hebcal/locales
-# github.com/hebcal/noaa-go v1.0.0
+# github.com/hebcal/noaa-go v1.1.0
 ## explicit; go 1.18
 github.com/hebcal/noaa-go
 # github.com/pborman/getopt/v2 v2.2.0

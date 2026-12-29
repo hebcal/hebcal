@@ -20,7 +20,6 @@ package hebcal
 import (
 	"sort"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/hebcal/hebcal-go/event"
@@ -874,14 +873,15 @@ func (y *holidayYear) onDay(abs greg.RD) []event.HolidayEvent {
 	return y.byDay[lo:hi:hi]
 }
 
-// holidaysForYearCache memoizes HolidaysForYear and its index by day. The
-// map is unbounded (a cached year takes about 20 KiB, half of it the index,
-// and the set of (year, il) pairs a process sees is small in practice) and
-// guarded by holidaysForYearMu.
-var (
-	holidaysForYearMu    sync.RWMutex
-	holidaysForYearCache = make(map[holidaysYearKey]*holidayYear)
-)
+// holidaysCacheYears is how many Hebrew years holidaysForYearCache holds when
+// each is used in both the Diaspora and Israel schedules.
+const holidaysCacheYears = 500
+
+// holidaysForYearCache memoizes HolidaysForYear and its index by day. Each
+// (year, il) pair is an entry of about 17 KiB, so a full cache takes about
+// 17 MiB. It has to be bounded: a server that converts dates for the public
+// is asked, by crawlers above all, about thousands of different years.
+var holidaysForYearCache = newHolidayYearLRU(2 * holidaysCacheYears)
 
 // HolidaysForYear returns all holidays in the given Hebrew year, for either
 // the Diaspora (il=false) or Israel (il=true) schedule.
@@ -912,10 +912,7 @@ func HolidaysOnDate(hd hdate.HDate, il bool) []event.HolidayEvent {
 // by day.
 func holidaysForYear(year int, il bool) *holidayYear {
 	key := holidaysYearKey{year: year, il: il}
-	holidaysForYearMu.RLock()
-	cached, ok := holidaysForYearCache[key]
-	holidaysForYearMu.RUnlock()
-	if ok {
+	if cached := holidaysForYearCache.get(key); cached != nil {
 		return cached
 	}
 	events := getAllHolidaysForYear(year)
@@ -927,9 +924,5 @@ func holidaysForYear(year int, il bool) *holidayYear {
 		}
 	}
 	result = result[:len(result):len(result)] // clamp cap so callers' appends don't alias the cache
-	hy := newHolidayYear(year, result)
-	holidaysForYearMu.Lock()
-	holidaysForYearCache[key] = hy
-	holidaysForYearMu.Unlock()
-	return hy
+	return holidaysForYearCache.add(key, newHolidayYear(year, result))
 }

@@ -92,7 +92,10 @@ const (
 // 1-based month lengths in a non-leap year.
 var monthLen = [13]int{0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
 
-// DaysIn returns the number of days in the Gregorian/Julian month.
+// DaysIn returns the number of the last day of the Gregorian/Julian month, on
+// the same calendar as ToRD: Julian before 1752, so February 1700 has 29 days.
+// Do not use it to check a date meant for ProlepticToRD, which reports a day
+// past the end of its month itself.
 func DaysIn(m time.Month, year int) int {
 	if m == time.February && isLeapYear(year) {
 		return 29
