@@ -5,7 +5,7 @@ go 1.18
 require (
 	github.com/hebcal/hebcal-go v0.82.1
 	github.com/hebcal/learning v0.8.0
-	github.com/hebcal/locales v1.2.1
+	github.com/hebcal/locales v1.2.2
 	github.com/pborman/getopt/v2 v2.2.0
 )
 

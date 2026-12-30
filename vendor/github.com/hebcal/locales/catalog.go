@@ -138,13 +138,16 @@ type lookupVal struct {
 	ok bool
 }
 
-// lookupCache memoizes LookupTranslation results (including misses) so repeated
-// lookups avoid the printer's Sprintf allocations. The catalogue is immutable
-// after init, so cached results never go stale.
+// lookupCache memoizes LookupTranslation results so repeated lookups avoid the
+// printer's Sprintf allocations. The catalogue is immutable after init, so
+// cached results never go stale. It holds only knownKeys in known locales,
+// misses included, which bounds it: a caller may ask for any number of keys
+// that no locale translates (one per date, say).
 var lookupCache sync.Map
 
 // LookupTranslation returns the translated message for key in the given locale.
-// Results are memoized per (lowercased locale, key).
+// Results are memoized per (lowercased locale, key), except for a key that no
+// locale translates.
 // It returns ok=false when no translation exists (the key is returned as-is).
 //
 // "sephardic" and "" are aliases for the "en" locale. For dictionary locales,
@@ -168,22 +171,15 @@ func LookupTranslation(key string, locale string) (string, bool) {
 		lv := v.(lookupVal)
 		return lv.s, lv.ok
 	}
-	s, ok := lookupTranslation(key, lang)
-	lookupCache.Store(ck, lookupVal{s, ok})
-	return s, ok
-}
-
-func lookupTranslation(key, lang string) (string, bool) {
 	p, ok := getPrinter(lang)
 	if !ok {
 		return key, false
 	}
+	if _, known := knownKeys[key]; !known {
+		return key, lang == "en" && isPassthroughKey(key)
+	}
 	s := p.Sprintf(key)
-	if s == key && lang == "en" && isPassthroughKey(key) {
-		return key, true
-	}
-	if s == key {
-		return key, false
-	}
-	return s, true
+	ok = s != key || (lang == "en" && isPassthroughKey(key))
+	lookupCache.Store(ck, lookupVal{s, ok})
+	return s, ok
 }

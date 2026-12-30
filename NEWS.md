@@ -1,5 +1,6 @@
-Changes in 5.20.1
+Changes in 5.20.2
 * Minor performance optimizations
+* Fix incorrect build configuration error (newHolidayYearLRU)
 
 Changes in 5.20.0
 * Improve performance by switching to Ben Joffe's newly published Hebrew date conversion algorithm

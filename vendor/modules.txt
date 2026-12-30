@@ -31,7 +31,7 @@ github.com/hebcal/learning/psalms
 github.com/hebcal/learning/rambam
 github.com/hebcal/learning/tanakhyomi
 github.com/hebcal/learning/yerushalmi
-# github.com/hebcal/locales v1.2.1
+# github.com/hebcal/locales v1.2.2
 ## explicit; go 1.18
 github.com/hebcal/locales
 # github.com/hebcal/noaa-go v1.1.0

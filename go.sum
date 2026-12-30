@@ -6,8 +6,8 @@ github.com/hebcal/hebcal-go v0.82.1 h1:6190VVtp4r0eFoS5NcxbAbs6ml0lkHPwoTWyCH3oF
 github.com/hebcal/hebcal-go v0.82.1/go.mod h1:eiEJm1Jqe26CV2olrUI4Bc18iBKRoWnjjs0bQswRe+s=
 github.com/hebcal/learning v0.8.0 h1:qLZpLbntOWG/Ja88iqG4PX7BQEjC+qW654m13R3j82c=
 github.com/hebcal/learning v0.8.0/go.mod h1:qVjs1f0AwgHBRJcsxF9nmz1xCDEvkvDmSfBvCAclD+U=
-github.com/hebcal/locales v1.2.1 h1:v7MufZVsA2BGYCKUZ2qXDI2+zSQTUxURVVIho3m43vc=
-github.com/hebcal/locales v1.2.1/go.mod h1:KzagA5BjUI9Eh8BxLMmt0J91ByjeeswM54abysBdxXI=
+github.com/hebcal/locales v1.2.2 h1:VgN4VxmoasNQH9PaeO22QpBJask9Qb4n8goO8yueveI=
+github.com/hebcal/locales v1.2.2/go.mod h1:KzagA5BjUI9Eh8BxLMmt0J91ByjeeswM54abysBdxXI=
 github.com/hebcal/noaa-go v1.1.0 h1:qIafZpEcviNmQd+ugPjhjSdOr7jAZ3DVmD+5Jpkk5CU=
 github.com/hebcal/noaa-go v1.1.0/go.mod h1:Q6VV/PXu+gYXaVtcv9Q61hD7W7DswAunPfY4uHi5f6M=
 github.com/pborman/getopt/v2 v2.2.0 h1:qdQWpxGSnlPYRE3aE6Oqk/Yy4Tup8DiHEgtR4UCqc5U=
